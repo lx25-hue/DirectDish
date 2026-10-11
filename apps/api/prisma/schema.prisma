@@ -1,6 +1,5 @@
 generator client {
   provider = "prisma-client-js"
-  output   = "C:/Users/ANUPBH~1/.gemini/antigravity/brain/e2afe988-6cd0-4e64-a07f-a58ea6e3ce08/scratch/node_modules/.prisma/client"
 }
 
 datasource db {
