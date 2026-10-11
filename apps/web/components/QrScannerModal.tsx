@@ -93,9 +93,9 @@ export function QrScannerModal({
       try {
         const menuData: PublicMenuResponse = await fetchPublicMenu(slug, token);
         const isOccupied =
-          menuData.table.isOccupied ??
-          menuData.table.status === 'FILLED' ??
-          false;
+          menuData.table.isOccupied !== undefined
+            ? Boolean(menuData.table.isOccupied)
+            : menuData.table.status === 'FILLED';
 
         setScannedResult({
           slug,
