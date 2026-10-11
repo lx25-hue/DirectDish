@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import QRCode from 'qrcode';
@@ -41,6 +42,7 @@ import {
   ShieldCheck,
   Lock,
   ArrowRight,
+  LogOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, AuthProvider } from '@/lib/auth';
@@ -73,7 +75,8 @@ import { cn } from '@/lib/utils';
 type SortColumn = 'name' | 'tableCount' | 'ordersToday' | 'lastActivityAt';
 
 function SuperAdminConsoleContent() {
-  const { user, token } = useAuth();
+  const router = useRouter();
+  const { user, token, logout } = useAuth();
   const queryClient = useQueryClient();
 
   // Search, filter, sorting & pagination
@@ -159,6 +162,22 @@ function SuperAdminConsoleContent() {
     } else {
       setGateError('Invalid OTP code. Please enter the dispatched OTP or 00.');
     }
+  };
+
+  const handleAdminSignOut = async () => {
+    try {
+      sessionStorage.removeItem('directdish_super_admin_unlocked');
+    } catch {}
+    setIsGateUnlocked(false);
+    setAdminOtp('');
+    setDispatchedOtp(null);
+    setOtpSent(false);
+    setGateError(null);
+    if (logout) {
+      await logout('Super admin signed out');
+    }
+    toast.success('Signed out of Super Admin console');
+    router.push('/');
   };
 
   const effectiveToken = token || 'demo_super_admin_token';
@@ -509,6 +528,17 @@ function SuperAdminConsoleContent() {
             >
               <Plus className="w-4 h-4" />
               <span>Create Restaurant</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleAdminSignOut}
+              className="h-9 px-2.5 sm:px-3 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border-rose-500/30 text-xs font-semibold gap-1.5 transition"
+              title="Sign Out of Super Admin Console"
+            >
+              <LogOut className="w-3.5 h-3.5 text-rose-400" />
+              <span className="hidden sm:inline">Sign Out</span>
             </Button>
           </div>
         </div>
