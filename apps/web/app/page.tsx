@@ -78,13 +78,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-orange-500 selection:text-white">
-      {/* Top Banner */}
-      <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 px-4 py-2 text-center text-xs sm:text-sm font-medium text-white shadow-inner flex items-center justify-center gap-2">
-        <Sparkles className="w-4 h-4 animate-spin text-amber-200" />
-        <span>DirectDish 2.0: Zero-Payment Gateway Dine-In Architecture for Modern Restaurants</span>
-        <span className="hidden md:inline px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">Pilot Ready</span>
-      </div>
-
       {/* Main Navigation */}
       <header className="border-b border-slate-800/80 bg-slate-900/90 backdrop-blur sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -95,9 +88,6 @@ export default function HomePage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black tracking-tight text-white">DirectDish</span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/30">
-                  v2.0
-                </span>
               </div>
               <p className="text-[10px] text-slate-400 hidden sm:block">Zero-Payment Table Ordering & Operations</p>
             </div>
@@ -137,11 +127,6 @@ export default function HomePage() {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
           <div className="text-center max-w-3xl mx-auto space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Zero App Downloads &bull; Zero OTP Logins &bull; Zero 2-3% Gateway Cuts</span>
-            </div>
-
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight">
               The Frictionless Table Ordering System{' '}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-400 to-rose-400">
@@ -172,41 +157,6 @@ export default function HomePage() {
                 <span>Open Staff Live Orders Board</span>
               </Link>
             </div>
-
-            {/* Value Highlights Pill Row */}
-            <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
-              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 backdrop-blur">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 mb-1">
-                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                  <span>Sub-150KB PWA</span>
-                </div>
-                <p className="text-[11px] text-slate-400">Loads in &lt;1s even on spotty 2G/3G mobile data.</p>
-              </div>
-
-              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 backdrop-blur">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-400 mb-1">
-                  <DollarSign className="w-4 h-4 flex-shrink-0" />
-                  <span>0% Payment Cuts</span>
-                </div>
-                <p className="text-[11px] text-slate-400">Keep 100% of revenue. Bill guests outside the system.</p>
-              </div>
-
-              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 backdrop-blur">
-                <div className="flex items-center gap-2 text-xs font-bold text-blue-400 mb-1">
-                  <Volume2 className="w-4 h-4 flex-shrink-0" />
-                  <span>Audible Alarms</span>
-                </div>
-                <p className="text-[11px] text-slate-400">Repeating sound ensures cooks never miss an order.</p>
-              </div>
-
-              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 backdrop-blur">
-                <div className="flex items-center gap-2 text-xs font-bold text-rose-400 mb-1">
-                  <Printer className="w-4 h-4 flex-shrink-0" />
-                  <span>80mm Thermal Print</span>
-                </div>
-                <p className="text-[11px] text-slate-400">Native browser print dialog for kitchen tickets.</p>
-              </div>
-            </div>
           </div>
 
           {/* Interactive Split Mockup Preview */}
@@ -216,7 +166,6 @@ export default function HomePage() {
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 border-b border-slate-800 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-orange-500" />
                   <span>Live Product Preview</span>
                 </h3>
                 <p className="text-xs text-slate-400">Synchronized diner and kitchen views operating simultaneously</p>
@@ -258,9 +207,9 @@ export default function HomePage() {
             </div>
 
             {/* Mockup Display */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              {/* Left Column: Phone Showcase */}
-              <div className="lg:col-span-5 flex justify-center">
+            <div className="flex justify-center items-center">
+              {/* Phone Showcase */}
+              <div className="w-full flex justify-center">
                 <div className="w-full max-w-xs bg-slate-900 border-4 border-slate-800 rounded-[2.5rem] shadow-2xl p-3.5 space-y-3 relative overflow-hidden">
                   <div className="h-4 w-28 bg-slate-800 rounded-full mx-auto" />
                   
@@ -337,73 +286,6 @@ export default function HomePage() {
                       Open Live Mobile View &rarr;
                     </Link>
                   </div>
-                </div>
-              </div>
-
-              {/* Right Column: Staff Board Showcase */}
-              <div className="lg:col-span-7 bg-slate-950 border border-slate-800/80 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                    <span className="text-xs font-bold text-white uppercase tracking-wider">Live Kitchen Sync</span>
-                  </div>
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20 font-mono">
-                    Socket.IO Connected
-                  </span>
-                </div>
-
-                {/* Staff Order Ticket Card */}
-                <div className="border border-slate-800 bg-slate-900 rounded-xl p-3.5 space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-black text-white">#14 &bull; Table 4</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                          NEW ORDER
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3 text-amber-400" />
-                        <span>Just now &bull; 2 items</span>
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold text-slate-300">Est. ₹945</span>
-                  </div>
-
-                  {/* Items summary */}
-                  <div className="bg-slate-950 p-2.5 rounded-lg text-xs space-y-1 font-mono text-slate-300">
-                    <div className="flex justify-between">
-                      <span>1x Margherita D.O.P. (Extra crispy)</span>
-                      <span className="text-slate-400">₹520</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>1x Truffle Burrata Bruschetta</span>
-                      <span className="text-slate-400">₹380</span>
-                    </div>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex items-center gap-2 pt-1">
-                    <Link
-                      href="/dashboard/orders"
-                      className="flex-1 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold text-center transition"
-                    >
-                      Accept Order
-                    </Link>
-                    <Link
-                      href="/dashboard/orders"
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
-                    >
-                      Print Slip
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-orange-500/10 border border-orange-500/20 text-xs text-orange-300 flex items-center justify-between">
-                  <span>🛎️ Sound Alert Triggered on New Orders</span>
-                  <Link href="/dashboard/orders" className="font-bold underline hover:text-white">
-                    Test in Dashboard &rarr;
-                  </Link>
                 </div>
               </div>
             </div>
@@ -553,10 +435,6 @@ export default function HomePage() {
       {/* How it Works Section */}
       <section id="how-it-works" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="text-center max-w-2xl mx-auto space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 text-orange-400 border border-orange-500/20 text-xs font-bold">
-            <Zap className="w-3.5 h-3.5" />
-            <span>Operational Simplicity</span>
-          </div>
           <h2 className="text-3xl font-black text-white tracking-tight">How DirectDish Operates</h2>
           <p className="text-sm text-slate-400">
             A frictionless flow that connects diners directly to the kitchen while preserving the restaurant's existing payment workflows.
@@ -648,9 +526,6 @@ export default function HomePage() {
                     <span className="text-xs text-orange-400 font-mono font-bold">STATE TRANSITION DEMO</span>
                     <h3 className="text-xl font-black text-white">{stepData.title}</h3>
                   </div>
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold border ${stepData.color}`}>
-                    ORDER STATUS: {stepData.status}
-                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
