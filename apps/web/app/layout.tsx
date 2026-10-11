@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { AppProviders } from '@/components/providers';
+import { AgentationProvider } from '@/components/AgentationProvider';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -38,6 +39,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-background text-foreground font-sans antialiased selection:bg-primary selection:text-primary-foreground">
         <AppProviders>{children}</AppProviders>
+        <AgentationProvider />
         <script
           dangerouslySetInnerHTML={{
             __html: `

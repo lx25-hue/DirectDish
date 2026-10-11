@@ -37,7 +37,8 @@
     "@radix-ui/react-separator": "^1.1.0",
     "@radix-ui/react-avatar": "^1.1.0",
     "qrcode": "^1.5.4",
-    "recharts": "^2.12.7"
+    "recharts": "^2.12.7",
+    "agentation": "^3.1.2"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",
