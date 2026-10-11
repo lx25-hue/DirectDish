@@ -23,15 +23,16 @@ export const initSentry = async () => {
 };
 
 export const captureException = (error: unknown, context?: Record<string, any>) => {
-  if (env.SENTRY_DSN && Sentry) {
-    Sentry.withScope((scope) => {
+  const sentryInstance = Sentry;
+  if (env.SENTRY_DSN && sentryInstance) {
+    sentryInstance.withScope((scope) => {
       if (context) {
         if (context.reqId) scope.setTag('reqId', context.reqId);
         if (context.restaurantId) scope.setTag('restaurantId', context.restaurantId);
         if (context.userId) scope.setUser({ id: context.userId });
         scope.setExtras(context);
       }
-      Sentry.captureException(error);
+      sentryInstance.captureException(error);
     });
   }
 };
