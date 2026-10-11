@@ -69,6 +69,8 @@ export interface PublicMenuResponse {
   table: {
     tableNumber: string;
     capacity?: number;
+    isOccupied?: boolean;
+    status?: 'FILLED' | 'BLANK';
   };
   menu: ApiCategory[];
 }

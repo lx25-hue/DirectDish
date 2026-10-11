@@ -36,8 +36,17 @@ export class PublicService {
         isActive: true,
       },
       select: {
+        id: true,
         tableNumber: true,
         capacity: true,
+        sessions: {
+          where: { status: 'OPEN' },
+          select: {
+            id: true,
+            status: true,
+            openedAt: true,
+          },
+        },
       },
     });
 
@@ -102,6 +111,8 @@ export class PublicService {
       table: {
         tableNumber: table.tableNumber,
         capacity: table.capacity,
+        isOccupied: (table.sessions && table.sessions.length > 0),
+        status: (table.sessions && table.sessions.length > 0) ? 'FILLED' : 'BLANK',
       },
       menu: mappedCategories,
       categories: mappedCategories,

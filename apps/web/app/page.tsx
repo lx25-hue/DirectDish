@@ -27,11 +27,14 @@ import {
   Users,
   Building2,
   Lock,
+  Camera,
 } from 'lucide-react';
+import { QrScannerModal } from '@/components/QrScannerModal';
 
 export default function HomePage() {
   const [activeSimulatorStep, setActiveSimulatorStep] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'customer' | 'staff' | 'kitchen' | 'admin'>('customer');
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
 
   const simulatorSteps = [
     {
@@ -104,6 +107,14 @@ export default function HomePage() {
 
           {/* Direct CTA Buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => setIsScannerOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
+            >
+              <QrCode className="w-3.5 h-3.5 text-amber-400" />
+              <span>Scan Here</span>
+            </button>
+
             <Link
               href="/dashboard/login"
               className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition border border-slate-700"
@@ -140,13 +151,27 @@ export default function HomePage() {
 
             {/* Quick Action CTAs */}
             <div className="pt-2 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+              {/* Prominent Visual Scan Here Option */}
+              <button
+                onClick={() => setIsScannerOpen(true)}
+                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-600 to-rose-600 hover:from-amber-400 hover:via-orange-500 hover:to-rose-500 text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 transition flex items-center gap-2 group ring-2 ring-orange-500/30"
+              >
+                <div className="w-6 h-6 rounded-lg bg-black/20 flex items-center justify-center">
+                  <QrCode className="w-4 h-4 text-white group-hover:rotate-12 transition-transform" />
+                </div>
+                <span>Scan Here</span>
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
+                  Live Camera
+                </span>
+              </button>
+
               <Link
                 href="/r/bella-italia/t/demo-table-1"
-                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-sm shadow-xl shadow-orange-600/30 transition flex items-center gap-2 group"
+                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm border border-slate-800 shadow-lg transition flex items-center gap-2 group"
               >
-                <Smartphone className="w-4 h-4 group-hover:scale-110 transition" />
-                <span>Experience Customer Menu (Table 4)</span>
-                <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition" />
+                <Smartphone className="w-4 h-4 text-orange-400 group-hover:scale-110 transition" />
+                <span>Customer Menu Preview (Table 4)</span>
+                <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition text-slate-400" />
               </Link>
 
               <Link
@@ -154,7 +179,7 @@ export default function HomePage() {
                 className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm border border-slate-800 shadow-lg transition flex items-center gap-2"
               >
                 <LayoutGrid className="w-4 h-4 text-orange-400" />
-                <span>Open Staff Live Orders Board</span>
+                <span>Open Staff Board</span>
               </Link>
             </div>
           </div>
@@ -612,6 +637,12 @@ export default function HomePage() {
           </div>
         </div>
       </footer>
+
+      {/* Live Table QR Scanner Modal */}
+      <QrScannerModal
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+      />
     </div>
   );
 }
