@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
   UtensilsCrossed,
@@ -31,10 +31,191 @@ import {
 } from 'lucide-react';
 import { QrScannerModal } from '@/components/QrScannerModal';
 
+interface MenuItemPreview {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  image: string;
+  isVeg: boolean;
+}
+
+const MENU_ITEMS: MenuItemPreview[] = [
+  // 10 Vegetarian Items
+  {
+    id: 'v1',
+    name: 'Truffle Burrata Bruschetta',
+    description: 'Fresh Puglia burrata, heirloom tomatoes & aged balsamic glaze',
+    price: 420,
+    image: 'https://images.unsplash.com/photo-1592417817098-8f3d6ef23961?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v2',
+    name: 'Margherita D.O.P. Pizza',
+    description: 'San Marzano tomato, buffalo mozzarella & sweet Italian basil',
+    price: 490,
+    image: 'https://images.unsplash.com/photo-1604382355076-af4b0eb60143?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v3',
+    name: 'Paneer Tikka Angara',
+    description: 'Char-grilled cottage cheese cubes with rich tandoori spices',
+    price: 360,
+    image: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v4',
+    name: 'Wild Mushroom Risotto',
+    description: 'Creamy arborio rice, porcini mushrooms & aged parmesan',
+    price: 480,
+    image: 'https://images.unsplash.com/photo-1633964913295-ceb43826e7c9?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v5',
+    name: 'Slow-Simmered Dal Makhani',
+    description: '24-hr slow cooked black lentils with churned white butter cream',
+    price: 340,
+    image: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v6',
+    name: 'Mediterranean Falafel Bowl',
+    description: 'Crisp herb falafels, smoked hummus & organic tahini drizzle',
+    price: 380,
+    image: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v7',
+    name: 'Penne All\'Arrabbiata',
+    description: 'Bronze-cut penne tossed in fiery garlic tomato sauce',
+    price: 390,
+    image: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281788?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v8',
+    name: 'Crispy Avocado Tacos',
+    description: 'Tempura avocado, chipotle crema & fresh pickled onion',
+    price: 350,
+    image: 'https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v9',
+    name: 'Spinach & Ricotta Ravioli',
+    description: 'Handcrafted pasta parcels in aromatic sage brown butter',
+    price: 460,
+    image: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'v10',
+    name: 'Garden Greek Salad',
+    description: 'Kalamata olives, barrel-aged feta, bell peppers & cucumber',
+    price: 320,
+    image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+
+  // 10 Non-Vegetarian Items
+  {
+    id: 'nv1',
+    name: 'Butter Chicken Punjab',
+    description: 'Tandoori smoked chicken steeped in velvety tomato makhani',
+    price: 480,
+    image: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv2',
+    name: 'Flame-Seared Lamb Chops',
+    description: 'Rosemary garlic crusted chops with minted jus reduction',
+    price: 690,
+    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv3',
+    name: 'Norwegian Pan-Seared Salmon',
+    description: 'Crisp salmon filet with lemon caper dill cream & asparagus',
+    price: 650,
+    image: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv4',
+    name: 'Awadhi Chicken Dum Biryani',
+    description: 'Fragrant saffron basmati with slow-cooked bone-in chicken',
+    price: 450,
+    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv5',
+    name: 'Classic Smash Cheeseburger',
+    description: 'Double Angus beef patty, melted cheddar & toasted brioche',
+    price: 420,
+    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv6',
+    name: 'Pepperoni Supremo Pizza',
+    description: 'Spicy pepperoni slices, molten mozzarella & crushed chili flakes',
+    price: 550,
+    image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv7',
+    name: 'Garlic Butter Tiger Prawns',
+    description: 'Jumbo sea prawns sautéed in white wine garlic butter & parsley',
+    price: 620,
+    image: 'https://images.unsplash.com/photo-1559742811-822873691df8?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv8',
+    name: 'Nashville Hot Chicken Tenders',
+    description: 'Buttermilk fried crisp tenders tossed in spicy cayenne glaze',
+    price: 390,
+    image: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv9',
+    name: 'Tandoori Murgh Roast',
+    description: 'Whole clay-oven roasted chicken with Kashmiri chili marinade',
+    price: 540,
+    image: 'https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv10',
+    name: 'Slow-Braised Pork Belly',
+    description: 'Crispy skin glazed with star anise honey reduction & greens',
+    price: 580,
+    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+];
+
 export default function HomePage() {
   const [activeSimulatorStep, setActiveSimulatorStep] = useState<number>(1);
-  const [activeTab, setActiveTab] = useState<'customer' | 'staff' | 'kitchen' | 'admin'>('customer');
+  const [activeTab, setActiveTab] = useState<'all' | 'non-veg' | 'veg'>('all');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  const filteredMenuItems = useMemo(() => {
+    if (activeTab === 'veg') return MENU_ITEMS.filter((item) => item.isVeg);
+    if (activeTab === 'non-veg') return MENU_ITEMS.filter((item) => !item.isVeg);
+    return MENU_ITEMS;
+  }, [activeTab]);
 
   const simulatorSteps = [
     {
@@ -182,135 +363,133 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Interactive Split Mockup Preview */}
-          <div className="mt-12 lg:mt-16 bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 rounded-3xl p-4 sm:p-6 lg:p-8 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-96 h-96 bg-orange-600/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 border-b border-slate-800 pb-4">
+          {/* Menu Showcase with Category Filter */}
+          <div className="mt-12 lg:mt-16 space-y-8">
+            {/* View Switcher Filter Tabs: All, Non-veg, Veg */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <span>Live Product Preview</span>
-                </h3>
-                <p className="text-xs text-slate-400">Synchronized diner and kitchen views operating simultaneously</p>
+                <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">Featured Menu Highlights</h3>
+                <p className="text-xs sm:text-sm text-slate-400">Crisp photos, dietary tags & instant table ordering</p>
               </div>
 
-              {/* View Switcher Tabs */}
-              <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+              <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 text-xs sm:text-sm shadow-lg">
                 <button
-                  onClick={() => setActiveTab('customer')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                    activeTab === 'customer'
-                      ? 'bg-orange-600 text-white shadow-sm'
+                  type="button"
+                  onClick={() => setActiveTab('all')}
+                  className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
+                    activeTab === 'all'
+                      ? 'bg-orange-600 text-white shadow-md shadow-orange-600/30'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Diner Screen
+                  <span>All</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    activeTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {MENU_ITEMS.length}
+                  </span>
                 </button>
+
                 <button
-                  onClick={() => setActiveTab('staff')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                    activeTab === 'staff'
-                      ? 'bg-orange-600 text-white shadow-sm'
+                  type="button"
+                  onClick={() => setActiveTab('non-veg')}
+                  className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
+                    activeTab === 'non-veg'
+                      ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Staff Board
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                  <span>Non-veg</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    activeTab === 'non-veg' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {MENU_ITEMS.filter((item) => !item.isVeg).length}
+                  </span>
                 </button>
+
                 <button
-                  onClick={() => setActiveTab('kitchen')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-                    activeTab === 'kitchen'
-                      ? 'bg-orange-600 text-white shadow-sm'
+                  type="button"
+                  onClick={() => setActiveTab('veg')}
+                  className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
+                    activeTab === 'veg'
+                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  Kitchen KDS
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <span>Veg</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    activeTab === 'veg' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {MENU_ITEMS.filter((item) => item.isVeg).length}
+                  </span>
                 </button>
               </div>
             </div>
 
-            {/* Mockup Display */}
-            <div className="flex justify-center items-center">
-              {/* Phone Showcase */}
-              <div className="w-full flex justify-center">
-                <div className="w-full max-w-xs bg-slate-900 border-4 border-slate-800 rounded-[2.5rem] shadow-2xl p-3.5 space-y-3 relative overflow-hidden">
-                  <div className="h-4 w-28 bg-slate-800 rounded-full mx-auto" />
-                  
-                  {/* Phone Header */}
-                  <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-                    <div>
-                      <h4 className="font-bold text-xs text-white">Bella Italia Trattoria</h4>
-                      <p className="text-[10px] text-orange-400 font-semibold">Table 4 &bull; Dine-in</p>
+            {/* Square Shaped Dish Items Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+              {filteredMenuItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="group relative aspect-square rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-orange-500/60 shadow-lg hover:shadow-orange-500/10 transition-all duration-300 flex flex-col justify-between p-3.5"
+                >
+                  {/* Square Photo filling background */}
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    loading="lazy"
+                  />
+
+                  {/* Gradient dark scrim for contrast and legibility */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-black/30 group-hover:via-slate-950/70 transition-colors pointer-events-none" />
+
+                  {/* Top Bar inside square */}
+                  <div className="relative z-10 flex items-center justify-between">
+                    {/* Veg / Non-veg Badge */}
+                    <div
+                      className={`w-4 h-4 rounded-sm border-2 ${
+                        item.isVeg ? 'border-emerald-500' : 'border-rose-500'
+                      } bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-[2px] shadow`}
+                      title={item.isVeg ? 'Vegetarian' : 'Non-Vegetarian'}
+                    >
+                      <div
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          item.isVeg ? 'bg-emerald-500' : 'bg-rose-500'
+                        }`}
+                      />
                     </div>
-                    <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
-                      Open
+
+                    {/* Price tag */}
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/10 text-orange-400 font-extrabold text-xs shadow">
+                      ₹{item.price}
                     </span>
                   </div>
 
-                  {/* Sample Dish Card 1 */}
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex gap-2.5 items-center">
-                    <img
-                      src="https://images.unsplash.com/photo-1604382355076-af4b0eb60143?auto=format&fit=crop&w=200&q=80"
-                      alt="Margherita Pizza"
-                      className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 border border-emerald-600 flex items-center justify-center p-[1px]">
-                          <span className="w-1.5 h-1.5 bg-emerald-600 rounded-full" />
-                        </span>
-                        <h5 className="font-bold text-xs text-white truncate">Margherita D.O.P.</h5>
-                      </div>
-                      <p className="text-[10px] text-slate-400 line-clamp-1">San Marzano, fior di latte, basil</p>
-                      <div className="flex items-center justify-between mt-1">
-                        <span className="text-xs font-bold text-orange-400">₹520</span>
-                        <span className="px-2 py-0.5 bg-orange-600 text-white rounded-md text-[10px] font-bold">
-                          Add +
-                        </span>
-                      </div>
+                  {/* Bottom Info inside square */}
+                  <div className="relative z-10 space-y-1">
+                    <h4 className="font-bold text-xs sm:text-sm text-white group-hover:text-orange-300 transition-colors line-clamp-1">
+                      {item.name}
+                    </h4>
+                    <p className="text-[10px] text-slate-300 line-clamp-2 leading-tight">
+                      {item.description}
+                    </p>
+                    <div className="pt-1 flex items-center justify-between">
+                      <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                        {item.isVeg ? 'Veg' : 'Non-veg'}
+                      </span>
+                      <Link
+                        href="/r/bella-italia/t/demo-table-1"
+                        className="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-bold text-[10px] shadow transition flex items-center gap-1"
+                      >
+                        <span>Add +</span>
+                      </Link>
                     </div>
-                  </div>
-
-                  {/* Sample Dish Card 2 */}
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 flex gap-2.5 items-center">
-                    <img
-                      src="https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=200&q=80"
-                      alt="Burrata Bruschetta"
-                      className="w-16 h-16 rounded-lg object-cover flex-shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 border border-emerald-600 flex items-center justify-center p-[1px]">
-                          <span className="w-1.5 h-1.5 bg-emerald-600 rounded-full" />
-                        </span>
-                        <h5 className="font-bold text-xs text-white truncate">Truffle Burrata</h5>
-                      </div>
-                      <p className="text-[10px] text-slate-400 line-clamp-1">Sourdough, heirloom tomatoes</p>
-                      <div className="flex items-center justify-between mt-1">
-                        <span className="text-xs font-bold text-orange-400">₹380</span>
-                        <span className="px-2 py-0.5 bg-orange-600 text-white rounded-md text-[10px] font-bold">
-                          Add +
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bottom Floating Sticky Cart */}
-                  <div className="bg-orange-600 text-white p-2.5 rounded-xl flex items-center justify-between text-xs font-bold shadow-lg">
-                    <span>2 Items in Cart</span>
-                    <span>₹945 &bull; View Cart &rarr;</span>
-                  </div>
-
-                  <div className="text-center pt-1">
-                    <Link
-                      href="/r/bella-italia/t/demo-table-1"
-                      className="text-[11px] text-orange-400 hover:underline font-semibold"
-                    >
-                      Open Live Mobile View &rarr;
-                    </Link>
                   </div>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
