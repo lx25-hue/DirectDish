@@ -41,6 +41,7 @@ lerna-debug.log*
 # Database / Docker
 dump.rdb
 .docker/
+.vercel/
 
 # TypeScript cache
 *.tsbuildinfo
