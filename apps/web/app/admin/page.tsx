@@ -40,6 +40,7 @@ import {
   Check,
   ShieldCheck,
   Lock,
+  ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, AuthProvider } from '@/lib/auth';
