@@ -1,0 +1,96 @@
+name: TablePay CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  lint-and-typecheck:
+    name: Code Quality & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Generate Prisma Client
+        run: npx --prefix apps/api prisma generate
+
+      - name: Lint checks
+        run: npm run lint --workspaces --if-present
+
+      - name: Typecheck Backend API
+        run: npx --prefix apps/api tsc --noEmit
+
+  test:
+    name: Unit & Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tablepay
+          POSTGRES_PASSWORD: tablepay_secret
+          POSTGRES_DB: tablepay_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Generate Prisma Client
+        run: npx --prefix apps/api prisma generate
+
+      - name: Run Prisma Migrations on Test Database
+        env:
+          DATABASE_URL: postgresql://tablepay:tablepay_secret@localhost:5432/tablepay_test
+        run: npx --prefix apps/api prisma migrate deploy
+
+      - name: Run Unit Tests
+        run: npm --prefix apps/api run test:unit
+
+      - name: Run Integration Tests
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://tablepay:tablepay_secret@localhost:5432/tablepay_test
+          REDIS_URL: redis://localhost:6379
+          JWT_ACCESS_SECRET: ci_test_jwt_access_secret_minimum_32_characters_long
+          JWT_REFRESH_SECRET: ci_test_jwt_refresh_secret_minimum_32_characters_long
+          WEB_URL: http://localhost:3000
+          PORT: 4001
+        run: npm --prefix apps/api run test:integration

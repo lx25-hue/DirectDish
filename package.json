@@ -1,0 +1,31 @@
+{
+  "name": "tablepay-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TablePay Monorepo: Table Ordering, KDS & Payments",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@tablepay/api",
+    "dev:api": "npm run dev --workspace=@tablepay/api",
+    "dev:web": "npm run dev --workspace=@tablepay/web",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "npm run format --workspace=@tablepay/api --if-present",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "keywords": [
+    "tablepay",
+    "monorepo",
+    "restaurant-pos",
+    "express",
+    "nextjs",
+    "typescript",
+    "docker"
+  ],
+  "author": "",
+  "license": "ISC"
+}

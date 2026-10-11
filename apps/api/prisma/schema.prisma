@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "C:/Users/ANUPBH~1/.gemini/antigravity/brain/e2afe988-6cd0-4e64-a07f-a58ea6e3ce08/scratch/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  WAITER
+  KITCHEN
+}
+
+enum OrderStatus {
+  NEW
+  ACCEPTED
+  PREPARING
+  READY
+  SERVED
+  REJECTED
+  CANCELLED
+}
+
+enum OrderCancelledBy {
+  CUSTOMER
+  STAFF
+}
+
+enum SessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum SessionClosedBy {
+  STAFF
+  AUTO
+}
+
+model Restaurant {
+  id         String     @id @default(uuid())
+  name       String
+  slug       String     @unique
+  phone      String
+  isActive   Boolean    @default(true)
+  settings   Json       @default("{\"acceptingOrders\":true,\"autoAccept\":false,\"taxPercent\":0,\"showPricesToCustomer\":true}")
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  users      User[]
+  categories Category[]
+  menuItems  MenuItem[]
+  tables     Table[]
+  sessions   TableSession[]
+  orders     Order[]
+
+  @@map("restaurants")
+}
+
+model User {
+  id           String      @id @default(uuid())
+  restaurantId String?
+  phone        String
+  passwordHash String
+  name         String
+  role         Role        @default(WAITER)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, phone])
+  @@index([restaurantId])
+  @@index([phone])
+  @@map("users")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  userName   String?
+  action     String   // e.g. "CREATE_RESTAURANT", "CREATE_OWNER", "BULK_CREATE_TABLES", "TOGGLE_RESTAURANT_STATUS"
+  targetType String   // "RESTAURANT", "USER", "TABLE"
+  targetId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Category {
+  id           String     @id @default(uuid())
+  restaurantId String
+  name         String
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items        MenuItem[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId])
+  @@map("categories")
+}
+
+model MenuItem {
+  id           String      @id @default(uuid())
+  restaurantId String
+  categoryId   String
+  name         String
+  description  String?
+  price        Int         // Price in integer paise (e.g. 15000 = ₹150.00)
+  displayOrder Int         @default(0)
+  isAvailable  Boolean     @default(true)
+  imageUrl     String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category     Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+
+  @@index([restaurantId])
+  @@index([categoryId])
+  @@map("menu_items")
+}
+
+model Table {
+  id           String         @id @default(uuid())
+  restaurantId String
+  tableNumber  String
+  capacity     Int            @default(4)
+  qrToken      String         @unique
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  sessions     TableSession[]
+  orders       Order[]
+
+  @@unique([restaurantId, tableNumber])
+  @@index([restaurantId])
+  @@index([qrToken])
+  @@map("tables")
+}
+
+model TableSession {
+  id           String           @id @default(uuid())
+  restaurantId String
+  tableId      String
+  status       SessionStatus    @default(OPEN)
+  openedAt     DateTime         @default(now())
+  lastOrderAt  DateTime         @default(now())
+  closedAt     DateTime?
+  closedBy     SessionClosedBy?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table        Table            @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  orders       Order[]
+
+  @@index([restaurantId, status])
+  @@index([tableId])
+  @@map("TableSession")
+}
+
+model Order {
+  id             String            @id @default(uuid())
+  restaurantId   String
+  tableId        String
+  sessionId      String
+  orderNo        Int               @default(1) // Per-restaurant daily order number
+  status         OrderStatus       @default(NEW)
+  accessToken    String            @unique // Random 24+ char URL-safe string, lets customer view just this order
+  idempotencyKey String?
+  rejectReason   String?
+  cancelledBy    OrderCancelledBy?
+
+  // ESTIMATES for operations: These are operational estimates in integer paise (e.g. 10000 = ₹100.00).
+  // This product has NO payments; billing and settlement are handled outside the system.
+  subtotal       Int               @default(0)
+  tax            Int               @default(0)
+  total          Int               @default(0)
+
+  notes          String?
+  customerNote   String?
+  customerIp     String?
+  userAgent      String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  restaurant     Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table          Table             @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  session        TableSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  items          OrderItem[]
+  statusLogs     OrderStatusLog[]
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId])
+  @@index([tableId])
+  @@index([sessionId])
+  @@index([accessToken])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String   @id @default(uuid())
+  orderId    String
+  menuItemId String
+  name       String
+  price      Int      // In integer paise
+  quantity   Int      @default(1)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([menuItemId])
+  @@map("order_items")
+}
+
+model OrderStatusLog {
+  id         String       @id @default(uuid())
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  changedBy  String?      // Staff ID, "CUSTOMER", or "SYSTEM"
+  reason     String?
+  createdAt  DateTime     @default(now())
+
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_status_logs")
+}
