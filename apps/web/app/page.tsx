@@ -99,9 +99,7 @@ export default function HomePage() {
           {/* Navigation Links */}
           <nav className="hidden md:flex items-center gap-6 text-xs sm:text-sm font-medium text-slate-300">
             <a href="#how-it-works" className="hover:text-orange-400 transition">How it Works</a>
-            <a href="#interfaces" className="hover:text-orange-400 transition">Interfaces</a>
             <a href="#simulator" className="hover:text-orange-400 transition">Live Simulator</a>
-            <Link href="/features" className="hover:text-orange-400 transition">Feature Tour</Link>
             <Link href="/pilot-guide" className="hover:text-orange-400 transition">Pilot Guide</Link>
           </nav>
 
@@ -318,144 +316,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Interfaces Showcase Section */}
-      <section id="interfaces" className="py-16 bg-slate-900/50 border-t border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-          <div className="text-center max-w-2xl mx-auto space-y-3">
-            <h2 className="text-3xl font-black text-white tracking-tight">Core Restaurant Interfaces</h2>
-            <p className="text-sm text-slate-400">
-              Each stakeholder gets a tailored, purpose-built surface designed for zero distraction and maximum operational speed.
-            </p>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {/* 1. Customer Dine-in */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 group-hover:scale-105 transition">
-                  <Smartphone className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Diner QR Experience</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Fast mobile web application. Categorized dish list with appetizing photos, Veg/Non-veg indicators, persistent local cart, and real-time order tracking.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">No App</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">No Login</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Offline Safe</span>
-                </div>
-              </div>
-              <Link
-                href="/r/bella-italia/t/demo-table-1"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs text-center transition flex items-center justify-center gap-1.5"
-              >
-                <span>Launch Table 4 Diner Menu</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* 2. Staff Live Orders Board */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 group-hover:scale-105 transition">
-                  <LayoutGrid className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Staff Orders Board</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Real-time kanban workflow across New, In Kitchen, and Ready columns. Audible recurring alarm, reject with reason, and thermal ticket printing.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Sound Alarms</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">80mm Print</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Live Socket</span>
-                </div>
-              </div>
-              <Link
-                href="/dashboard/orders"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 border border-slate-700"
-              >
-                <span>Open Staff Orders Board</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* 3. Floor Plan & Table Sessions */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition">
-                  <Users className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Floor & Tables Management</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Live table map showing occupied vs free tables, open orders, running bill estimates, "Mark Served", and 1-tap table close session turnover.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Session Close</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Idle Detection</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">QR Regenerate</span>
-                </div>
-              </div>
-              <Link
-                href="/dashboard/tables"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 border border-slate-700"
-              >
-                <span>View Floor & Tables</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* 4. Kitchen Display Station (KDS) */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 group-hover:scale-105 transition">
-                  <ChefHat className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Kitchen Display System (KDS)</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  High-contrast chef interface designed for kitchen wall tablets. Extra-large typography, tap-to-progress stage, and zero price clutter.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Cook Mode</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">High Contrast</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Zero Prices</span>
-                </div>
-              </div>
-              <Link
-                href="/kitchen"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 border border-slate-700"
-              >
-                <span>Open Kitchen Station</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* 5. Settings & Menu Management */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition">
-                  <Printer className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Printable QR & Menu POS</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Download crisp 300-DPI printable QR sheets for acrylic table stands. Manage availability toggles and restaurant operating hours.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">PDF Sheets</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Menu Toggle</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Tax Settings</span>
-                </div>
-              </div>
-              <Link
-                href="/dashboard/tables/manage"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 border border-slate-700"
-              >
-                <span>Manage Tables & QRs</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* How it Works Section */}
       <section id="how-it-works" className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
