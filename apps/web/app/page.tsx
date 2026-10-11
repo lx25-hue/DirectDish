@@ -318,14 +318,13 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
           <div className="text-center max-w-3xl mx-auto space-y-6">
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight">
-              The Frictionless Table Ordering System{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-400 to-rose-400">
-                Built for Real Restaurants.
-              </span>
+              Scan the QR.
+              <br />
+              Order the food.
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal">
-              Diners scan the table QR code, browse mouthwatering dish photography, and submit orders directly to your kitchen in seconds. No apps, no phone numbers, and no payment gateways. You collect the final bill in cash or card directly.
+              The frictionless table ordering system built for a real restaurant.
             </p>
 
             {/* Quick Action CTAs */}
