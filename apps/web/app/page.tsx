@@ -43,15 +43,7 @@ interface MenuItemPreview {
 }
 
 const MENU_ITEMS: MenuItemPreview[] = [
-  // 10 Vegetarian Items
-  {
-    id: 'v1',
-    name: 'Truffle Burrata Bruschetta',
-    description: 'Fresh Puglia burrata, heirloom tomatoes & aged balsamic glaze',
-    price: 420,
-    image: 'https://images.unsplash.com/photo-1592417817098-8f3d6ef23961?auto=format&fit=crop&w=600&q=80',
-    isVeg: true,
-  },
+  // Top 10 Preferred Signature Highlights (with verified crisp photography)
   {
     id: 'v2',
     name: 'Margherita D.O.P. Pizza',
@@ -59,6 +51,22 @@ const MENU_ITEMS: MenuItemPreview[] = [
     price: 490,
     image: 'https://images.unsplash.com/photo-1604382355076-af4b0eb60143?auto=format&fit=crop&w=600&q=80',
     isVeg: true,
+  },
+  {
+    id: 'nv1',
+    name: 'Butter Chicken Punjab',
+    description: 'Tandoori smoked chicken steeped in velvety tomato makhani',
+    price: 480,
+    image: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv5',
+    name: 'Classic Smash Cheeseburger',
+    description: 'Double Angus beef patty, melted cheddar & toasted brioche',
+    price: 420,
+    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
   },
   {
     id: 'v3',
@@ -69,12 +77,20 @@ const MENU_ITEMS: MenuItemPreview[] = [
     isVeg: true,
   },
   {
-    id: 'v4',
-    name: 'Wild Mushroom Risotto',
-    description: 'Creamy arborio rice, porcini mushrooms & aged parmesan',
-    price: 480,
-    image: 'https://images.unsplash.com/photo-1633964913295-ceb43826e7c9?auto=format&fit=crop&w=600&q=80',
-    isVeg: true,
+    id: 'nv6',
+    name: 'Pepperoni Supremo Pizza',
+    description: 'Spicy pepperoni slices, molten mozzarella & crushed chili flakes',
+    price: 550,
+    image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'nv4',
+    name: 'Awadhi Chicken Dum Biryani',
+    description: 'Fragrant saffron basmati with slow-cooked bone-in chicken',
+    price: 450,
+    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
   },
   {
     id: 'v5',
@@ -85,6 +101,64 @@ const MENU_ITEMS: MenuItemPreview[] = [
     isVeg: true,
   },
   {
+    id: 'nv2',
+    name: 'Flame-Seared Lamb Chops',
+    description: 'Rosemary garlic crusted chops with minted jus reduction',
+    price: 690,
+    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'v4',
+    name: 'Wild Mushroom Risotto',
+    description: 'Creamy arborio rice, porcini mushrooms & aged parmesan',
+    price: 480,
+    image: 'https://images.unsplash.com/photo-1633964913295-ceb43826e7c9?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'nv3',
+    name: 'Norwegian Pan-Seared Salmon',
+    description: 'Crisp salmon filet with lemon caper dill cream & asparagus',
+    price: 650,
+    image: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+
+  // Next 10 Items (accessible in All via View More & their respective tabs)
+  {
+    id: 'v1',
+    name: 'Truffle Burrata Bruschetta',
+    description: 'Fresh Puglia burrata, heirloom tomatoes & aged balsamic glaze',
+    price: 420,
+    image: 'https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'nv7',
+    name: 'Garlic Butter Tiger Prawns',
+    description: 'Jumbo sea prawns sautéed in white wine garlic butter & parsley',
+    price: 620,
+    image: 'https://images.unsplash.com/photo-1559742811-822873691df8?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
+    id: 'v7',
+    name: 'Penne All\'Arrabbiata',
+    description: 'Bronze-cut penne tossed in fiery garlic tomato sauce',
+    price: 390,
+    image: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=600&q=80',
+    isVeg: true,
+  },
+  {
+    id: 'nv8',
+    name: 'Nashville Hot Chicken Tenders',
+    description: 'Buttermilk fried crisp tenders tossed in spicy cayenne glaze',
+    price: 390,
+    image: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
+  },
+  {
     id: 'v6',
     name: 'Mediterranean Falafel Bowl',
     description: 'Crisp herb falafels, smoked hummus & organic tahini drizzle',
@@ -93,12 +167,12 @@ const MENU_ITEMS: MenuItemPreview[] = [
     isVeg: true,
   },
   {
-    id: 'v7',
-    name: 'Penne All\'Arrabbiata',
-    description: 'Bronze-cut penne tossed in fiery garlic tomato sauce',
-    price: 390,
-    image: 'https://images.unsplash.com/photo-1621996346565-e3d5d6281788?auto=format&fit=crop&w=600&q=80',
-    isVeg: true,
+    id: 'nv9',
+    name: 'Tandoori Murgh Roast',
+    description: 'Whole clay-oven roasted chicken with Kashmiri chili marinade',
+    price: 540,
+    image: 'https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
   },
   {
     id: 'v8',
@@ -107,6 +181,14 @@ const MENU_ITEMS: MenuItemPreview[] = [
     price: 350,
     image: 'https://images.unsplash.com/photo-1551504734-5ee1c4a1479b?auto=format&fit=crop&w=600&q=80',
     isVeg: true,
+  },
+  {
+    id: 'nv10',
+    name: 'Slow-Braised Pork Belly',
+    description: 'Crispy skin glazed with star anise honey reduction & greens',
+    price: 580,
+    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
+    isVeg: false,
   },
   {
     id: 'v9',
@@ -123,88 +205,6 @@ const MENU_ITEMS: MenuItemPreview[] = [
     price: 320,
     image: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=600&q=80',
     isVeg: true,
-  },
-
-  // 10 Non-Vegetarian Items
-  {
-    id: 'nv1',
-    name: 'Butter Chicken Punjab',
-    description: 'Tandoori smoked chicken steeped in velvety tomato makhani',
-    price: 480,
-    image: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv2',
-    name: 'Flame-Seared Lamb Chops',
-    description: 'Rosemary garlic crusted chops with minted jus reduction',
-    price: 690,
-    image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv3',
-    name: 'Norwegian Pan-Seared Salmon',
-    description: 'Crisp salmon filet with lemon caper dill cream & asparagus',
-    price: 650,
-    image: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv4',
-    name: 'Awadhi Chicken Dum Biryani',
-    description: 'Fragrant saffron basmati with slow-cooked bone-in chicken',
-    price: 450,
-    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv5',
-    name: 'Classic Smash Cheeseburger',
-    description: 'Double Angus beef patty, melted cheddar & toasted brioche',
-    price: 420,
-    image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv6',
-    name: 'Pepperoni Supremo Pizza',
-    description: 'Spicy pepperoni slices, molten mozzarella & crushed chili flakes',
-    price: 550,
-    image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv7',
-    name: 'Garlic Butter Tiger Prawns',
-    description: 'Jumbo sea prawns sautéed in white wine garlic butter & parsley',
-    price: 620,
-    image: 'https://images.unsplash.com/photo-1559742811-822873691df8?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv8',
-    name: 'Nashville Hot Chicken Tenders',
-    description: 'Buttermilk fried crisp tenders tossed in spicy cayenne glaze',
-    price: 390,
-    image: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv9',
-    name: 'Tandoori Murgh Roast',
-    description: 'Whole clay-oven roasted chicken with Kashmiri chili marinade',
-    price: 540,
-    image: 'https://images.unsplash.com/photo-1599488615731-7e5c2823ff28?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
-  },
-  {
-    id: 'nv10',
-    name: 'Slow-Braised Pork Belly',
-    description: 'Crispy skin glazed with star anise honey reduction & greens',
-    price: 580,
-    image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
-    isVeg: false,
   },
 ];
 
@@ -435,6 +435,10 @@ export default function HomePage() {
                     alt={item.name}
                     className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                     loading="lazy"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src =
+                        'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80';
+                    }}
                   />
 
                   {/* Gradient dark scrim for contrast and legibility */}
