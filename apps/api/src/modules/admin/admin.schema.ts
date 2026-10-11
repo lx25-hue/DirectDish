@@ -17,8 +17,8 @@ export type CreateRestaurantInput = z.infer<typeof createRestaurantSchema>;
 
 export const createOwnerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
-  phone: z.string().min(8, 'Phone number must be at least 8 digits'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  phone: z.string().min(2, 'Phone number must be at least 2 digits'),
+  password: z.string().min(2, 'Password must be at least 2 characters'),
 });
 
 export type CreateOwnerInput = z.infer<typeof createOwnerSchema>;

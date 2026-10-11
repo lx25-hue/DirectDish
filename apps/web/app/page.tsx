@@ -415,7 +415,7 @@ export default function HomePage() {
       <section id="interfaces" className="py-16 bg-slate-900/50 border-t border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center max-w-2xl mx-auto space-y-3">
-            <h2 className="text-3xl font-black text-white tracking-tight">Five Dedicated Interfaces, One System</h2>
+            <h2 className="text-3xl font-black text-white tracking-tight">Core Restaurant Interfaces</h2>
             <p className="text-sm text-slate-400">
               Each stakeholder gets a tailored, purpose-built surface designed for zero distraction and maximum operational speed.
             </p>
@@ -522,32 +522,7 @@ export default function HomePage() {
               </Link>
             </div>
 
-            {/* 5. Platform Super-Admin */}
-            <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 group-hover:scale-105 transition">
-                  <ShieldAlert className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-bold text-white">Platform Super-Admin</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Multi-tenant control console: Onboard restaurants, generate owner logins, bulk-provision cryptographic table QRs, and monitor audit trails.
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Multi-Tenant</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Kill-Switch</span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-300">Audit Logs</span>
-                </div>
-              </div>
-              <Link
-                href="/admin"
-                className="mt-4 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs text-center transition flex items-center justify-center gap-1.5 border border-slate-700"
-              >
-                <span>Launch Super Admin</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* 6. Settings & Menu Management */}
+            {/* 5. Settings & Menu Management */}
             <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4 hover:border-orange-500/40 transition flex flex-col justify-between group">
               <div className="space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 group-hover:scale-105 transition">
@@ -748,6 +723,7 @@ export default function HomePage() {
               <Link href="/kitchen" className="hover:text-white transition">Kitchen KDS</Link>
               <Link href="/admin" className="hover:text-white transition">Super Admin</Link>
               <Link href="/pilot-guide" className="hover:text-white transition">Pilot Guide</Link>
+              <Link href="/privacy" className="hover:text-white transition">Privacy Policy</Link>
             </div>
           </div>
 

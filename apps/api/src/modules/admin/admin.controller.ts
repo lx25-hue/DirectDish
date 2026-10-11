@@ -174,6 +174,40 @@ export class AdminController {
   }
 
   /**
+   * POST /admin/restaurants/:id/reset-owner-password
+   * Reset the password for restaurant owner
+   */
+  async resetOwnerPassword(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { newPassword } = req.body;
+
+      if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+        return res.status(400).json({
+          status: 'error',
+          code: 'VALIDATION_ERROR',
+          message: 'Password must be at least 6 characters long.',
+        });
+      }
+
+      const actor = this.getActor(req);
+      const result = await adminService.resetOwnerPassword(id, newPassword, actor);
+
+      return res.status(200).json({
+        status: 'success',
+        message: result.message,
+        data: result,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to reset owner password';
+      return res.status(400).json({
+        status: 'error',
+        message,
+      });
+    }
+  }
+
+  /**
    * GET /admin/audit-logs
    * List audit logs
    */

@@ -93,7 +93,7 @@ export default function StaffLoginPage() {
 
   const handleDemoAutofill = (demoPhone: string, demoRole: string) => {
     setPhone(demoPhone);
-    setPassword('Password123!');
+    setPassword('00');
     setErrorMessage(null);
   };
 
@@ -159,7 +159,7 @@ export default function StaffLoginPage() {
                 <Phone className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="tel"
-                  placeholder="e.g. 9876543210"
+                  placeholder="e.g. 0000000000"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   disabled={isSubmitting}
@@ -175,7 +175,7 @@ export default function StaffLoginPage() {
                 <Lock className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your staff password"
+                  placeholder="Enter password (e.g. 00)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isSubmitting}
@@ -229,7 +229,7 @@ export default function StaffLoginPage() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => handleDemoAutofill('9999999999', 'OWNER')}
+                onClick={() => handleDemoAutofill('0000000000', 'OWNER')}
                 className="p-2.5 bg-muted/60 hover:bg-muted border border-border rounded-xl text-left transition group active:scale-95"
               >
                 <div className="flex items-center gap-1.5 font-bold text-foreground mb-0.5">
@@ -241,7 +241,7 @@ export default function StaffLoginPage() {
 
               <button
                 type="button"
-                onClick={() => handleDemoAutofill('9876543210', 'MANAGER')}
+                onClick={() => handleDemoAutofill('0000000001', 'MANAGER')}
                 className="p-2.5 bg-muted/60 hover:bg-muted border border-border rounded-xl text-left transition group active:scale-95"
               >
                 <div className="flex items-center gap-1.5 font-bold text-foreground mb-0.5">
@@ -253,7 +253,7 @@ export default function StaffLoginPage() {
 
               <button
                 type="button"
-                onClick={() => handleDemoAutofill('9876543212', 'WAITER')}
+                onClick={() => handleDemoAutofill('0000000002', 'WAITER')}
                 className="p-2.5 bg-muted/60 hover:bg-muted border border-border rounded-xl text-left transition group active:scale-95"
               >
                 <div className="flex items-center gap-1.5 font-bold text-foreground mb-0.5">
@@ -265,7 +265,7 @@ export default function StaffLoginPage() {
 
               <button
                 type="button"
-                onClick={() => handleDemoAutofill('9876543211', 'KITCHEN')}
+                onClick={() => handleDemoAutofill('0000000003', 'KITCHEN')}
                 className="p-2.5 bg-muted/60 hover:bg-muted border border-border rounded-xl text-left transition group active:scale-95"
               >
                 <div className="flex items-center gap-1.5 font-bold text-foreground mb-0.5">

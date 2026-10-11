@@ -14,9 +14,14 @@ export class AuthService {
    * Authenticates user via phone & password, returning access token & refresh token
    */
   async login(input: LoginInput) {
-    const user = await prisma.user.findFirst({
+    // Normalise phone: digits only, strip leading +91
+    const cleanPhone = input.phone.trim().replace(/^\+91/, '').replace(/\D/g, '');
+
+    // In a multi-tenant DB, users across different restaurants could share phone numbers
+    // Fetch all active matching users to find the one matching the password
+    const users = await prisma.user.findMany({
       where: {
-        phone: input.phone,
+        phone: { in: [input.phone.trim(), cleanPhone] },
         isActive: true,
       },
       include: {
@@ -24,17 +29,27 @@ export class AuthService {
       },
     });
 
-    if (!user) {
+    if (!users || users.length === 0) {
       throw new Error('Invalid phone number or password.');
     }
+
+    let authenticatedUser = null;
+    for (const u of users) {
+      const isValid = await comparePassword(input.password, u.passwordHash);
+      if (isValid) {
+        authenticatedUser = u;
+        break;
+      }
+    }
+
+    if (!authenticatedUser) {
+      throw new Error('Invalid phone number or password.');
+    }
+
+    const user = authenticatedUser;
 
     if (user.role !== Role.SUPER_ADMIN && (!user.restaurant || !user.restaurant.isActive)) {
       throw new Error('Restaurant account is inactive or disabled.');
-    }
-
-    const isValidPassword = await comparePassword(input.password, user.passwordHash);
-    if (!isValidPassword) {
-      throw new Error('Invalid phone number or password.');
     }
 
     const payload: AuthUserPayload = {

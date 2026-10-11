@@ -14,6 +14,7 @@ import { publicRouter } from './modules/public/public.router';
 import { sessionsRouter } from './modules/sessions/sessions.router';
 import { settingsRouter } from './modules/settings/settings.router';
 import { adminRouter } from './modules/admin/admin.router';
+import { staffRouter } from './modules/staff/staff.router';
 
 export const createApp = (): Application => {
   const app = express();
@@ -98,6 +99,9 @@ export const createApp = (): Application => {
 
   app.use('/settings', settingsRouter);
   app.use('/api/settings', settingsRouter);
+
+  app.use('/staff', staffRouter);
+  app.use('/api/staff', staffRouter);
 
   // Super-admin platform management (protected by Role.SUPER_ADMIN)
   app.use('/admin', adminRouter);

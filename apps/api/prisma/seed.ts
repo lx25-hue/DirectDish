@@ -35,19 +35,19 @@ async function main() {
   console.log(`✅ Restaurant: ${restaurant.name} (${restaurant.slug})`);
 
   // 2. Upsert Staff Users (Admin/Manager, Kitchen, Waiter)
-  const defaultPasswordHash = await hashPassword('Password123!');
+  const defaultPasswordHash = await hashPassword('00');
 
   const manager = await prisma.user.upsert({
     where: {
       restaurantId_phone: {
         restaurantId: restaurant.id,
-        phone: '9876543210',
+        phone: '0000000000',
       },
     },
     update: { passwordHash: defaultPasswordHash, name: 'Alice Manager', role: Role.MANAGER },
     create: {
       restaurantId: restaurant.id,
-      phone: '9876543210',
+      phone: '0000000000',
       passwordHash: defaultPasswordHash,
       name: 'Alice Manager',
       role: Role.MANAGER,
@@ -58,13 +58,13 @@ async function main() {
     where: {
       restaurantId_phone: {
         restaurantId: restaurant.id,
-        phone: '9876543211',
+        phone: '0000000001',
       },
     },
     update: { passwordHash: defaultPasswordHash, name: 'Bob Chef', role: Role.KITCHEN },
     create: {
       restaurantId: restaurant.id,
-      phone: '9876543211',
+      phone: '0000000001',
       passwordHash: defaultPasswordHash,
       name: 'Bob Chef',
       role: Role.KITCHEN,

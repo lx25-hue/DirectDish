@@ -299,6 +299,52 @@ export class AdminService {
   }
 
   /**
+   * Resets the owner password for a restaurant
+   */
+  async resetOwnerPassword(
+    restaurantId: string,
+    newPassword: string,
+    actor: AdminActor
+  ) {
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+    });
+
+    if (!restaurant) {
+      throw new Error(`Restaurant with ID '${restaurantId}' not found.`);
+    }
+
+    const owner = await prisma.user.findFirst({
+      where: {
+        restaurantId,
+        role: Role.ADMIN,
+      },
+    });
+
+    if (!owner) {
+      throw new Error(`No owner account found for restaurant '${restaurant.name}'.`);
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+
+    await prisma.user.update({
+      where: { id: owner.id },
+      data: { passwordHash },
+    });
+
+    await this.writeAuditLog(actor, 'RESET_OWNER_PASSWORD', 'USER', owner.id, {
+      restaurantId,
+      restaurantName: restaurant.name,
+      ownerPhone: owner.phone,
+    });
+
+    return {
+      success: true,
+      message: `Password for owner ${owner.phone} has been reset successfully.`,
+    };
+  }
+
+  /**
    * Retrieves recent audit logs
    */
   async listAuditLogs(limit = 50) {

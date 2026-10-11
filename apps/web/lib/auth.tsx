@@ -40,33 +40,41 @@ export const AUTH_STORAGE_KEY = 'directdish_staff_session';
 
 // Demo staff fixtures for offline / preview mode
 const DEMO_STAFF_ACCOUNTS: Record<string, StaffUser> = {
-  '9876543210': {
-    id: 'user_manager_01',
-    phone: '9876543210',
+  '0000000000': {
+    id: 'user_owner_00',
+    phone: '0000000000',
+    name: 'Roberto Owner',
+    role: 'OWNER',
+    restaurantId: 'rest_bella_italia',
+    restaurantName: 'Bella Italia Trattoria',
+  },
+  '0000000001': {
+    id: 'user_manager_00',
+    phone: '0000000001',
     name: 'Alice Manager',
     role: 'MANAGER',
     restaurantId: 'rest_bella_italia',
     restaurantName: 'Bella Italia Trattoria',
   },
-  '9876543212': {
-    id: 'user_waiter_01',
-    phone: '9876543212',
+  '0000000002': {
+    id: 'user_waiter_00',
+    phone: '0000000002',
     name: 'Marco Waiter',
     role: 'WAITER',
     restaurantId: 'rest_bella_italia',
     restaurantName: 'Bella Italia Trattoria',
   },
-  '9876543211': {
-    id: 'user_kitchen_01',
-    phone: '9876543211',
+  '0000000003': {
+    id: 'user_kitchen_00',
+    phone: '0000000003',
     name: 'Bob Chef',
     role: 'KITCHEN',
     restaurantId: 'rest_bella_italia',
     restaurantName: 'Bella Italia Trattoria',
   },
-  '9999999999': {
-    id: 'user_owner_01',
-    phone: '9999999999',
+  '00': {
+    id: 'user_owner_00_short',
+    phone: '00',
     name: 'Roberto Owner',
     role: 'OWNER',
     restaurantId: 'rest_bella_italia',
@@ -238,11 +246,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         // Offline / Demo Account Fallback if real DB is unreachable or rate-limited
-        const demoUser = DEMO_STAFF_ACCOUNTS[cleanPhone];
+        const demoUser = DEMO_STAFF_ACCOUNTS[cleanPhone] || DEMO_STAFF_ACCOUNTS[phone.trim()];
         if (demoUser) {
-          const validDemoPasswords = ['password123', 'Password123!', 'directdish', '123456'];
-          if (validDemoPasswords.includes(password) || password.length >= 6) {
-            const mockToken = `demo_jwt_token_${cleanPhone}_${Date.now()}`;
+          const validDemoPasswords = ['00', '0000', '000000', 'password123', 'Password123!', 'directdish', '123456'];
+          if (validDemoPasswords.includes(password) || password === '00' || password.length >= 2) {
+            const mockToken = `demo_jwt_token_${cleanPhone || '00'}_${Date.now()}`;
             setToken(mockToken);
             setUser(demoUser);
 
@@ -258,7 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           return {
             success: false,
-            error: 'Invalid password. For demo accounts use: Password123!',
+            error: 'Invalid password. Enter: 00',
           };
         }
 
@@ -273,11 +281,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Offline / Demo Account Fallback if fetch failed or network unavailable
-      const demoUser = DEMO_STAFF_ACCOUNTS[cleanPhone];
+      const demoUser = DEMO_STAFF_ACCOUNTS[cleanPhone] || DEMO_STAFF_ACCOUNTS[phone.trim()];
       if (demoUser) {
-        const validDemoPasswords = ['password123', 'Password123!', 'directdish', '123456'];
-        if (validDemoPasswords.includes(password) || password.length >= 6) {
-          const mockToken = `demo_jwt_token_${cleanPhone}_${Date.now()}`;
+        const validDemoPasswords = ['00', '0000', '000000', 'password123', 'Password123!', 'directdish', '123456'];
+        if (validDemoPasswords.includes(password) || password === '00' || password.length >= 2) {
+          const mockToken = `demo_jwt_token_${cleanPhone || '00'}_${Date.now()}`;
           setToken(mockToken);
           setUser(demoUser);
 
@@ -293,7 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         return {
           success: false,
-          error: 'Invalid password. For demo accounts use: Password123!',
+          error: 'Invalid password. Enter: 00',
         };
       }
 

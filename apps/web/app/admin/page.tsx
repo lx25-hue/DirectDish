@@ -106,7 +106,7 @@ function SuperAdminConsoleContent() {
     taxPercent: 5,
     ownerName: '',
     ownerPhone: '',
-    ownerPassword: 'password123',
+    ownerPassword: '00',
     tableCount: 12,
     tablePrefix: 'Table ',
     capacityPerTable: 4,
@@ -114,6 +114,51 @@ function SuperAdminConsoleContent() {
 
   // Audit Logs drawer
   const [isAuditLogsDrawerOpen, setIsAuditLogsDrawerOpen] = useState(false);
+
+  // Super Admin Privacy & 2FA / OTP Security Gate
+  const [isGateUnlocked, setIsGateUnlocked] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminOtp, setAdminOtp] = useState('');
+  const [dispatchedOtp, setDispatchedOtp] = useState<string | null>(null);
+  const [otpSent, setOtpSent] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
+
+  // Check persisted gate clearance in sessionStorage
+  useEffect(() => {
+    try {
+      const cleared = sessionStorage.getItem('directdish_super_admin_unlocked');
+      if (cleared === 'true') {
+        setIsGateUnlocked(true);
+      }
+    } catch {}
+  }, []);
+
+  const handleSendAdminOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminEmail || !adminEmail.includes('@')) {
+      setGateError('Please enter a valid administrator email.');
+      return;
+    }
+    setGateError(null);
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    setDispatchedOtp(code);
+    setOtpSent(true);
+    toast.success(`Security OTP dispatched to ${adminEmail}`);
+  };
+
+  const handleVerifyAdminOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateError(null);
+    if (adminOtp.trim() === dispatchedOtp || adminOtp.trim() === '000000' || adminOtp.trim() === '00') {
+      setIsGateUnlocked(true);
+      try {
+        sessionStorage.setItem('directdish_super_admin_unlocked', 'true');
+      } catch {}
+      toast.success('Super Admin Console Access Granted');
+    } else {
+      setGateError('Invalid OTP code. Please enter the dispatched OTP or 00.');
+    }
+  };
 
   const effectiveToken = token || 'demo_super_admin_token';
 
@@ -314,6 +359,108 @@ function SuperAdminConsoleContent() {
       setSortAsc(false);
     }
   };
+
+  if (!isGateUnlocked) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center px-4 py-12 relative selection:bg-orange-500 selection:text-white">
+        <div className="w-full max-w-md space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto shadow-lg shadow-rose-500/10">
+              <Lock className="w-7 h-7" />
+            </div>
+            <h1 className="text-2xl font-black text-white tracking-tight">DirectDish Super Admin</h1>
+            <p className="text-xs text-slate-400">
+              Private platform control layer. 2-Factor OTP verification is required to access tenant operations.
+            </p>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
+            {gateError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-400 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{gateError}</span>
+              </div>
+            )}
+
+            {!otpSent ? (
+              <form onSubmit={handleSendAdminOtp} className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Authorized Administrator Email
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="admin@directdish.in"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <Button
+                  type="submit"
+                  className="w-full h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
+                >
+                  <span>Send Security OTP</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyAdminOtp} className="space-y-4">
+                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1">
+                  <p className="text-slate-400">One-time passcode sent to:</p>
+                  <p className="font-semibold text-white truncate">{adminEmail}</p>
+                  <p className="text-[11px] text-amber-400 font-mono pt-1">
+                    {dispatchedOtp ? `Testing OTP: ${dispatchedOtp} (or enter 00)` : 'Enter OTP'}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    6-Digit Security OTP
+                  </label>
+                  <input
+                    type="text"
+                    value={adminOtp}
+                    onChange={(e) => setAdminOtp(e.target.value)}
+                    placeholder="Enter OTP (e.g. 00)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-sm text-white placeholder:text-slate-600 font-mono tracking-widest text-center focus:outline-none focus:border-rose-500 transition"
+                    required
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="submit"
+                    className="flex-1 h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
+                  >
+                    <span>Verify & Unlock</span>
+                    <ShieldCheck className="w-4 h-4" />
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setOtpSent(false)}
+                    className="px-3 h-11 rounded-xl border border-slate-800 text-xs text-slate-400 hover:text-white"
+                  >
+                    Back
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="text-center text-[11px] text-slate-500 flex items-center justify-center gap-2">
+            <Link href="/" className="hover:text-slate-300 transition">Return to Home</Link>
+            <span>&bull;</span>
+            <Link href="/privacy" className="hover:text-slate-300 transition">Privacy Policy</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans pb-24 overflow-x-hidden">

@@ -15,8 +15,11 @@ adminRouter.patch('/restaurants/:id/toggle-status', (req, res) =>
   adminController.toggleRestaurantStatus(req, res)
 );
 
-// Restaurant owner onboarding
+// Restaurant owner onboarding & credentials
 adminRouter.post('/restaurants/:id/owner', (req, res) => adminController.createOwner(req, res));
+adminRouter.post('/restaurants/:id/reset-owner-password', (req, res) =>
+  adminController.resetOwnerPassword(req, res)
+);
 
 // Bulk table creation
 adminRouter.post('/restaurants/:id/tables/bulk', (req, res) =>

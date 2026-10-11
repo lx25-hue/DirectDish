@@ -1229,10 +1229,10 @@ export function getDemoStaffMembers(): StaffMember[] {
     } catch {}
   }
   const initial: StaffMember[] = [
-    { id: 'user_owner_01', name: 'Roberto Owner', phone: '9999999999', role: 'OWNER', isActive: true, createdAt: new Date(Date.now() - 60 * 86400000).toISOString() },
-    { id: 'user_manager_01', name: 'Alice Manager', phone: '9876543210', role: 'MANAGER', isActive: true, createdAt: new Date(Date.now() - 40 * 86400000).toISOString() },
-    { id: 'user_waiter_01', name: 'Marco Waiter', phone: '9876543212', role: 'WAITER', isActive: true, createdAt: new Date(Date.now() - 20 * 86400000).toISOString() },
-    { id: 'user_kitchen_01', name: 'Bob Chef', phone: '9876543211', role: 'KITCHEN', isActive: true, createdAt: new Date(Date.now() - 15 * 86400000).toISOString() },
+    { id: 'user_owner_01', name: 'Roberto Owner', phone: '0000000000', role: 'OWNER', isActive: true, createdAt: new Date(Date.now() - 60 * 86400000).toISOString() },
+    { id: 'user_manager_01', name: 'Alice Manager', phone: '0000000001', role: 'MANAGER', isActive: true, createdAt: new Date(Date.now() - 40 * 86400000).toISOString() },
+    { id: 'user_waiter_01', name: 'Marco Waiter', phone: '0000000002', role: 'WAITER', isActive: true, createdAt: new Date(Date.now() - 20 * 86400000).toISOString() },
+    { id: 'user_kitchen_01', name: 'Bob Chef', phone: '0000000003', role: 'KITCHEN', isActive: true, createdAt: new Date(Date.now() - 15 * 86400000).toISOString() },
   ];
   if (typeof window !== 'undefined') {
     try { localStorage.setItem(DEMO_STAFF_MEMBERS_KEY, JSON.stringify(initial)); } catch {}

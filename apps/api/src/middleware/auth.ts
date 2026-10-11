@@ -83,7 +83,15 @@ export const requireRole = (...allowedRoles: Role[]) => {
       });
     }
 
-    if (!allowedRoles.includes(req.user.role)) {
+    // Role hierarchy & alias support:
+    // SUPER_ADMIN and ADMIN have authority over MANAGER/WAITER/KITCHEN permissions
+    const userRole = req.user.role;
+    const hasPermission =
+      allowedRoles.includes(userRole) ||
+      userRole === Role.SUPER_ADMIN ||
+      (userRole === Role.ADMIN && (allowedRoles.includes(Role.MANAGER) || allowedRoles.includes(Role.WAITER)));
+
+    if (!hasPermission) {
       return res.status(403).json({
         status: 'error',
         statusCode: 403,
