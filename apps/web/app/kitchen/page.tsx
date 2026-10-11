@@ -28,6 +28,7 @@ import {
   Ban,
   Sparkles,
   Layers,
+  LogOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, AuthProvider } from '@/lib/auth';
@@ -73,7 +74,7 @@ function formatElapsed(createdAt: string, nowTs: number) {
 }
 
 function KitchenDisplayContent() {
-  const { user, token, isLoading } = useAuth();
+  const { user, token, logout, isLoading } = useAuth();
   const router = useRouter();
 
   // Orders queue
@@ -537,6 +538,18 @@ function KitchenDisplayContent() {
             title="Refresh tickets"
           >
             <RefreshCw className={cn('w-4 h-4', isDataLoading && 'animate-spin')} />
+          </button>
+
+          {/* Sign Out Button to switch accounts */}
+          <button
+            onClick={() => {
+              logout();
+            }}
+            className="h-11 px-3 sm:px-3.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 border-2 border-rose-800 text-rose-300 hover:text-white flex items-center gap-1.5 transition text-xs font-bold active:scale-95 shadow-sm"
+            title="Sign out and switch accounts"
+          >
+            <LogOut className="w-4 h-4 text-rose-400" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </header>
