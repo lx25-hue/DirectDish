@@ -28,6 +28,8 @@ import {
   Building2,
   Lock,
   Camera,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { QrScannerModal } from '@/components/QrScannerModal';
 
@@ -210,12 +212,20 @@ export default function HomePage() {
   const [activeSimulatorStep, setActiveSimulatorStep] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'all' | 'non-veg' | 'veg'>('all');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [showAllInAllTab, setShowAllInAllTab] = useState(false);
 
   const filteredMenuItems = useMemo(() => {
     if (activeTab === 'veg') return MENU_ITEMS.filter((item) => item.isVeg);
     if (activeTab === 'non-veg') return MENU_ITEMS.filter((item) => !item.isVeg);
     return MENU_ITEMS;
   }, [activeTab]);
+
+  const displayedMenuItems = useMemo(() => {
+    if (activeTab === 'all' && !showAllInAllTab) {
+      return filteredMenuItems.slice(0, 10);
+    }
+    return filteredMenuItems;
+  }, [activeTab, filteredMenuItems, showAllInAllTab]);
 
   const simulatorSteps = [
     {
@@ -286,26 +296,11 @@ export default function HomePage() {
 
           {/* Direct CTA Buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setIsScannerOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition flex items-center gap-1.5 shadow-sm"
-            >
-              <QrCode className="w-3.5 h-3.5 text-amber-400" />
-              <span>Scan Here</span>
-            </button>
-
             <Link
               href="/dashboard/login"
               className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition border border-slate-700"
             >
               Staff Login
-            </Link>
-            <Link
-              href="/r/bella-italia/t/demo-table-1"
-              className="px-4 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-500 text-white shadow-md shadow-orange-600/30 transition flex items-center gap-1.5"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>Diner Demo</span>
             </Link>
           </div>
         </div>
@@ -317,10 +312,10 @@ export default function HomePage() {
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
           <div className="text-center max-w-3xl mx-auto space-y-6">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight">
-              Scan the QR.
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
+              <span className="text-white">Scan the QR.</span>
               <br />
-              Order the food.
+              <span className="text-orange-500">Order the food.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal">
@@ -344,15 +339,6 @@ export default function HomePage() {
               </button>
 
               <Link
-                href="/r/bella-italia/t/demo-table-1"
-                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm border border-slate-800 shadow-lg transition flex items-center gap-2 group"
-              >
-                <Smartphone className="w-4 h-4 text-orange-400 group-hover:scale-110 transition" />
-                <span>Customer Menu Preview (Table 4)</span>
-                <ArrowRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition text-slate-400" />
-              </Link>
-
-              <Link
                 href="/dashboard/orders"
                 className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm border border-slate-800 shadow-lg transition flex items-center gap-2"
               >
@@ -374,7 +360,10 @@ export default function HomePage() {
               <div className="flex items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800 text-xs sm:text-sm shadow-lg">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('all')}
+                  onClick={() => {
+                    setActiveTab('all');
+                    setShowAllInAllTab(false);
+                  }}
                   className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
                     activeTab === 'all'
                       ? 'bg-orange-600 text-white shadow-md shadow-orange-600/30'
@@ -391,7 +380,10 @@ export default function HomePage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('non-veg')}
+                  onClick={() => {
+                    setActiveTab('non-veg');
+                    setShowAllInAllTab(false);
+                  }}
                   className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
                     activeTab === 'non-veg'
                       ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30'
@@ -409,7 +401,10 @@ export default function HomePage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('veg')}
+                  onClick={() => {
+                    setActiveTab('veg');
+                    setShowAllInAllTab(false);
+                  }}
                   className={`px-4 sm:px-5 py-2 rounded-xl font-bold transition flex items-center gap-2 ${
                     activeTab === 'veg'
                       ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
@@ -429,7 +424,7 @@ export default function HomePage() {
 
             {/* Square Shaped Dish Items Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
-              {filteredMenuItems.map((item) => (
+              {displayedMenuItems.map((item) => (
                 <div
                   key={item.id}
                   className="group relative aspect-square rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 hover:border-orange-500/60 shadow-lg hover:shadow-orange-500/10 transition-all duration-300 flex flex-col justify-between p-3.5"
@@ -479,17 +474,44 @@ export default function HomePage() {
                       <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                         {item.isVeg ? 'Veg' : 'Non-veg'}
                       </span>
-                      <Link
-                        href="/r/bella-italia/t/demo-table-1"
-                        className="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-bold text-[10px] shadow transition flex items-center gap-1"
+                      <button
+                        type="button"
+                        onClick={() => setIsScannerOpen(true)}
+                        className="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-bold text-[10px] shadow transition flex items-center gap-1 active:scale-95"
                       >
                         <span>Add +</span>
-                      </Link>
+                      </button>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
+
+            {/* View More section for All tab */}
+            {activeTab === 'all' && !showAllInAllTab && filteredMenuItems.length > 10 && (
+              <div className="pt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllInAllTab(true)}
+                  className="px-6 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-orange-400 hover:text-orange-300 font-bold text-xs sm:text-sm border border-slate-800 hover:border-orange-500/50 shadow-xl transition flex items-center gap-2 group"
+                >
+                  <span>View More (+10 Dishes)</span>
+                  <ChevronDown className="w-4 h-4 group-hover:translate-y-0.5 transition" />
+                </button>
+              </div>
+            )}
+            {activeTab === 'all' && showAllInAllTab && filteredMenuItems.length > 10 && (
+              <div className="pt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllInAllTab(false)}
+                  className="px-5 py-2 rounded-2xl bg-slate-900/60 hover:bg-slate-800 text-slate-400 hover:text-slate-200 font-semibold text-xs border border-slate-800 transition flex items-center gap-1.5"
+                >
+                  <span>View Less</span>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>
