@@ -20,12 +20,15 @@ export interface AdminRestaurant {
     id: string;
     name: string;
     phone: string;
+    email?: string;
+    password?: string;
   } | null;
   settings?: {
     taxPercent: number;
     autoAccept: boolean;
     acceptingOrders: boolean;
     showPricesToCustomer: boolean;
+    ownerPassword?: string;
   };
 }
 
@@ -290,6 +293,56 @@ export async function resetAdminOwnerPassword(
         ownerPhone: rest?.owner?.phone,
       });
       return { success: true, message: 'Owner password has been reset successfully' };
+    }
+    throw err;
+  }
+}
+
+export async function updateAdminOwnerCredentials(
+  token: string,
+  restaurantId: string,
+  data: {
+    newLoginId?: string;
+    newPassword?: string;
+    ownerName?: string;
+  }
+): Promise<{ success: boolean; message: string; owner?: any }> {
+  try {
+    const res = await fetch(`/api/admin/restaurants/${restaurantId}/credentials`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update credentials');
+    }
+    return await res.json();
+  } catch (err) {
+    if (isDemoError(err, token)) {
+      const list = getDemoAdminRestaurants();
+      const rest = list.find((r) => r.id === restaurantId);
+      if (rest) {
+        if (!rest.owner) {
+          rest.owner = { id: `owner_${restaurantId}`, name: data.ownerName || `${rest.name} Owner`, phone: data.newLoginId || rest.phone };
+        }
+        if (data.newLoginId) rest.owner.phone = data.newLoginId;
+        if (data.ownerName) rest.owner.name = data.ownerName;
+        if (data.newPassword) rest.owner.password = data.newPassword;
+        if (data.newPassword) {
+          if (!rest.settings) rest.settings = { taxPercent: 5, autoAccept: false, acceptingOrders: true, showPricesToCustomer: true };
+          rest.settings.ownerPassword = data.newPassword;
+        }
+        saveDemoAdminRestaurants(list);
+        recordDemoAuditLog('UPDATE_OWNER_CREDENTIALS', 'RESTAURANT', rest.id, {
+          restaurant: rest.name,
+          updatedLoginId: data.newLoginId,
+        });
+        return { success: true, message: 'Credentials updated successfully', owner: rest.owner };
+      }
     }
     throw err;
   }

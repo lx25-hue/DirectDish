@@ -43,6 +43,8 @@ import {
   Lock,
   ArrowRight,
   LogOut,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, AuthProvider, AUTH_STORAGE_KEY } from '@/lib/auth';
@@ -52,6 +54,7 @@ import {
   fetchAdminRestaurants,
   toggleAdminRestaurantStatus,
   resetAdminOwnerPassword,
+  updateAdminOwnerCredentials,
   createAdminRestaurantWizard,
   fetchAdminAuditLogs,
   impersonateAdminRestaurant,
@@ -92,10 +95,26 @@ function SuperAdminConsoleContent() {
   const [selectedRestaurant, setSelectedRestaurant] = useState<AdminRestaurant | null>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
 
-  // Reset password modal
+  // Reset password & Edit Credentials modal
   const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
   const [newOwnerPassword, setNewOwnerPassword] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+
+  // Show/Hide password toggle map per restaurant
+  const [showPasswordMap, setShowPasswordMap] = useState<Record<string, boolean>>({});
+  const toggleShowPassword = (id: string) => {
+    setShowPasswordMap((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // Full Owner Credentials Editor modal
+  const [isEditCredentialsOpen, setIsEditCredentialsOpen] = useState(false);
+  const [editCredentialsForm, setEditCredentialsForm] = useState({
+    name: '',
+    loginId: '',
+    password: '',
+  });
+  const [isSavingCredentials, setIsSavingCredentials] = useState(false);
+  const [showModalPassword, setShowModalPassword] = useState(false);
 
   // Wizard state (Create Restaurant)
   const [isWizardOpen, setIsWizardOpen] = useState(false);
@@ -245,6 +264,85 @@ function SuperAdminConsoleContent() {
     }
   };
 
+  // Open Full Credentials (ID & Password) Editor
+  const handleOpenEditCredentials = (restaurant: AdminRestaurant) => {
+    setSelectedRestaurant(restaurant);
+    setEditCredentialsForm({
+      name: restaurant.owner?.name || `${restaurant.name} Owner`,
+      loginId: restaurant.owner?.phone || restaurant.owner?.email || restaurant.phone || '',
+      password: restaurant.owner?.password || restaurant.settings?.ownerPassword || 'Owner@123456',
+    });
+    setShowModalPassword(false);
+    setIsEditCredentialsOpen(true);
+  };
+
+  // Save updated Owner Login ID & Password
+  const handleSaveCredentials = async () => {
+    if (!selectedRestaurant) return;
+    if (!editCredentialsForm.loginId.trim()) {
+      toast.error('Login ID (phone or email) is required');
+      return;
+    }
+    if (editCredentialsForm.password && editCredentialsForm.password.trim().length < 6) {
+      toast.error('Password must be at least 6 characters');
+      return;
+    }
+
+    setIsSavingCredentials(true);
+    try {
+      const res = await updateAdminOwnerCredentials(effectiveToken, selectedRestaurant.id, {
+        newLoginId: editCredentialsForm.loginId.trim(),
+        newPassword: editCredentialsForm.password.trim(),
+        ownerName: editCredentialsForm.name.trim(),
+      });
+
+      const updatedOwner = res.owner || {
+        id: selectedRestaurant.owner?.id || `owner_${selectedRestaurant.id}`,
+        name: editCredentialsForm.name.trim(),
+        phone: editCredentialsForm.loginId.trim(),
+        password: editCredentialsForm.password.trim(),
+      };
+
+      queryClient.setQueryData<AdminRestaurant[]>(['admin-restaurants'], (prev) =>
+        prev?.map((r) =>
+          r.id === selectedRestaurant.id
+            ? {
+                ...r,
+                phone: editCredentialsForm.loginId.trim(),
+                owner: updatedOwner,
+                settings: {
+                  ...(r.settings || {}),
+                  ownerPassword: editCredentialsForm.password.trim(),
+                },
+              }
+            : r
+        )
+      );
+
+      setSelectedRestaurant((prev) =>
+        prev && prev.id === selectedRestaurant.id
+          ? {
+              ...prev,
+              phone: editCredentialsForm.loginId.trim(),
+              owner: updatedOwner,
+              settings: {
+                ...(prev.settings || {}),
+                ownerPassword: editCredentialsForm.password.trim(),
+              },
+            }
+          : prev
+      );
+
+      toast.success(`Owner credentials for ${selectedRestaurant.name} updated successfully`);
+      setIsEditCredentialsOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update credentials');
+    } finally {
+      setIsSavingCredentials(false);
+    }
+  };
+
   // 1-Click Manage as Owner (Super Admin Impersonation)
   const handleManageAsOwner = async (restaurant: AdminRestaurant) => {
     setImpersonatingId(restaurant.id);
@@ -309,11 +407,21 @@ function SuperAdminConsoleContent() {
     }
   };
 
-  // Download QR Sheet from Wizard
-  const handleDownloadQrSheet = async (slug: string, count: number) => {
+  // Download QR Sheet for any restaurant anytime
+  const handleDownloadQrSheet = async (slug: string, count: number, name?: string) => {
     try {
-      const targetUrl = `${window.location.origin}/r/${slug}/t/preview`;
-      const qrDataUrl = await QRCode.toDataURL(targetUrl, { width: 600, margin: 2 });
+      const safeCount = Math.max(1, count || 10);
+      const displayName = name || slug;
+      const toastId = toast.loading(`Generating QR sheet for ${displayName}...`);
+
+      const qrItems = await Promise.all(
+        Array.from({ length: safeCount }, async (_, i) => {
+          const tableNum = i + 1;
+          const tableUrl = `${window.location.origin}/r/${slug}/t/table-${tableNum}`;
+          const qrDataUrl = await QRCode.toDataURL(tableUrl, { width: 500, margin: 2 });
+          return { tableNum, tableUrl, qrDataUrl };
+        })
+      );
 
       // Printable HTML sheet in new window
       const printWindow = window.open('', '_blank');
@@ -322,28 +430,42 @@ function SuperAdminConsoleContent() {
           <!DOCTYPE html>
           <html>
             <head>
-              <title>QR Sheet - ${slug}</title>
+              <title>DirectDish Table QRs — ${displayName}</title>
               <style>
-                body { font-family: sans-serif; margin: 20px; }
-                .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; }
-                .card { border: 2px dashed #94a3b8; border-radius: 12px; padding: 15px; text-align: center; }
-                .card img { width: 140px; height: 140px; }
-                .title { font-size: 14px; font-weight: bold; margin-top: 5px; }
-                .sub { font-size: 11px; color: #64748b; font-family: monospace; }
-                @media print { body { margin: 0; } .card { page-break-inside: avoid; } }
+                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px; background: #fff; color: #0f172a; }
+                .header { text-align: center; margin-bottom: 24px; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; }
+                .header h1 { margin: 0; font-size: 24px; font-weight: 800; color: #0f172a; }
+                .header p { margin: 4px 0 0; font-size: 13px; color: #64748b; font-family: monospace; }
+                .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+                .card { border: 2px dashed #cbd5e1; border-radius: 14px; padding: 18px 14px; text-align: center; background: #fafafa; page-break-inside: avoid; }
+                .badge { font-size: 9px; font-weight: 800; color: #ea580c; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+                .card img { width: 140px; height: 140px; border-radius: 8px; margin: 0 auto; display: block; }
+                .title { font-size: 15px; font-weight: 800; margin-top: 8px; color: #0f172a; }
+                .sub { font-size: 10px; color: #64748b; font-family: monospace; margin-top: 2px; word-break: break-all; }
+                @media print {
+                  body { margin: 0; background: #fff; }
+                  .card { border: 2px dashed #94a3b8; page-break-inside: avoid; }
+                }
               </style>
             </head>
             <body>
-              <h2 style="text-align: center; margin-bottom: 20px;">DirectDish Table QRs — ${slug}</h2>
+              <div class="header">
+                <h1>${displayName} — Table QR Codes</h1>
+                <p>Scan to view live digital menu & place orders &bull; DirectDish</p>
+              </div>
               <div class="grid">
-                ${Array.from({ length: count }, (_, i) => `
+                ${qrItems
+                  .map(
+                    (item) => `
                   <div class="card">
-                    <div style="font-size: 10px; font-weight: 800; color: #ea580c; text-transform: uppercase;">SCAN TO ORDER</div>
-                    <img src="${qrDataUrl}" alt="QR" />
-                    <div class="title">TABLE ${i + 1}</div>
-                    <div class="sub">directdish.app/r/${slug}/t/table-${i + 1}</div>
+                    <div class="badge">SCAN TO ORDER</div>
+                    <img src="${item.qrDataUrl}" alt="Table ${item.tableNum} QR" />
+                    <div class="title">TABLE ${item.tableNum}</div>
+                    <div class="sub">${item.tableUrl.replace(/^https?:\/\//, '')}</div>
                   </div>
-                `).join('')}
+                `
+                  )
+                  .join('')}
               </div>
               <script>window.onload = () => window.print();</script>
             </body>
@@ -351,7 +473,8 @@ function SuperAdminConsoleContent() {
         `);
         printWindow.document.close();
       }
-      toast.success('Generated printable QR sheet');
+      toast.dismiss(toastId);
+      toast.success(`Generated QR sheet with ${safeCount} table codes`);
     } catch {
       toast.error('Failed to generate QR sheet');
     }
@@ -812,6 +935,16 @@ function SuperAdminConsoleContent() {
                           <Button
                             variant="outline"
                             size="sm"
+                            onClick={() => handleDownloadQrSheet(restaurant.slug, restaurant.tableCount, restaurant.name)}
+                            className="h-8 px-2 text-xs bg-slate-800 border-slate-700 text-amber-300 hover:text-white hover:bg-slate-700"
+                            title="Download Table QR Sheet (A4)"
+                            aria-label="Download Table QR Codes"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               setSelectedRestaurant(restaurant);
                               setIsDetailOpen(true);
@@ -960,27 +1093,101 @@ function SuperAdminConsoleContent() {
                   </div>
                 </div>
 
-                {/* 3. Owner Account & Password Reset */}
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                {/* 3. Owner Account & Credentials Management */}
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h4 className="font-bold text-white text-sm">Owner Account</h4>
-                      <p className="text-slate-300 font-semibold mt-0.5">
-                        {selectedRestaurant.owner?.name || 'Assigned Owner'}
-                      </p>
-                      <p className="text-slate-400 font-mono text-[11px]">
-                        Phone: {selectedRestaurant.owner?.phone || selectedRestaurant.phone}
+                      <h4 className="font-bold text-white text-sm flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-orange-400" />
+                        <span>Owner Credentials</span>
+                      </h4>
+                      <p className="text-slate-400 text-[11px] mt-0.5">
+                        Owner login identifier and platform password
                       </p>
                     </div>
 
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setIsResetPasswordOpen(true)}
-                      className="bg-slate-800 border-slate-700 text-slate-200 hover:text-white font-bold text-xs gap-1.5"
+                      onClick={() => handleOpenEditCredentials(selectedRestaurant)}
+                      className="bg-slate-800 border-slate-700 text-slate-200 hover:text-white font-bold text-xs gap-1.5 shrink-0"
                     >
                       <KeyRound className="w-3.5 h-3.5 text-orange-400" />
-                      <span>Reset Password</span>
+                      <span>Change ID / Password</span>
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    {/* Login ID / Username */}
+                    <div className="bg-slate-950/80 border border-slate-800/80 rounded-lg p-3 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Login ID (Phone / Email)
+                      </span>
+                      <p className="font-mono text-xs font-bold text-white truncate">
+                        {selectedRestaurant.owner?.phone || selectedRestaurant.owner?.email || selectedRestaurant.phone}
+                      </p>
+                      <span className="text-[10px] text-slate-500 block truncate">
+                        Owner: {selectedRestaurant.owner?.name || `${selectedRestaurant.name} Owner`}
+                      </span>
+                    </div>
+
+                    {/* Password with Eye Toggle */}
+                    <div className="bg-slate-950/80 border border-slate-800/80 rounded-lg p-3 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Password
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleShowPassword(selectedRestaurant.id)}
+                          className="text-slate-400 hover:text-white transition flex items-center gap-1 text-[10px]"
+                          title={showPasswordMap[selectedRestaurant.id] ? 'Hide Password' : 'Show Password'}
+                        >
+                          {showPasswordMap[selectedRestaurant.id] ? (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5 text-amber-400" />
+                              <span className="text-amber-400 font-semibold">Hide</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span className="font-semibold">Show</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <p className="font-mono text-xs font-bold text-amber-400 truncate">
+                        {showPasswordMap[selectedRestaurant.id]
+                          ? (selectedRestaurant.owner?.password || selectedRestaurant.settings?.ownerPassword || 'Owner@123456')
+                          : '••••••••••••'}
+                      </p>
+                      <span className="text-[10px] text-slate-500 block">
+                        Super Admin Access
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3b. Table QR Codes Download Box */}
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-bold text-white text-sm flex items-center gap-2">
+                        <QrCode className="w-4 h-4 text-orange-400" />
+                        <span>Table QR Codes</span>
+                      </h4>
+                      <p className="text-slate-400 text-[11px] mt-0.5">
+                        {selectedRestaurant.tableCount} tables configured. Printable A4 sheet ready anytime.
+                      </p>
+                    </div>
+
+                    <Button
+                      onClick={() => handleDownloadQrSheet(selectedRestaurant.slug, selectedRestaurant.tableCount, selectedRestaurant.name)}
+                      className="bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs gap-1.5 h-9 shadow-md shadow-orange-950/30"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Download QRs</span>
                     </Button>
                   </div>
                 </div>
@@ -1066,42 +1273,94 @@ function SuperAdminConsoleContent() {
         </SheetContent>
       </Sheet>
 
-      {/* ── RESET OWNER PASSWORD DIALOG ── */}
-      <Dialog open={isResetPasswordOpen} onOpenChange={setIsResetPasswordOpen}>
-        <DialogContent className="sm:max-w-sm bg-slate-950 border-slate-800 text-white">
+      {/* ── EDIT OWNER CREDENTIALS (ID & PASSWORD) DIALOG ── */}
+      <Dialog open={isEditCredentialsOpen} onOpenChange={setIsEditCredentialsOpen}>
+        <DialogContent className="sm:max-w-md bg-slate-950 border-slate-800 text-white">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-white text-base">
               <KeyRound className="w-4 h-4 text-orange-400" />
-              Reset Owner Password
+              <span>Change Owner ID & Password</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-400">
-              Set a new temporary password for <strong>{selectedRestaurant?.name}</strong>.
+              Update sign-in credentials for <strong>{selectedRestaurant?.name}</strong>. The restaurant owner will use these credentials to log in.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 py-2">
+          <div className="space-y-4 py-2 text-xs">
+            {/* Owner Full Name */}
             <div>
-              <label className="text-xs font-bold text-slate-300 block mb-1">New Password *</label>
+              <label className="text-xs font-bold text-slate-300 block mb-1">Owner Name</label>
               <Input
-                type="password"
-                value={newOwnerPassword}
-                onChange={(e) => setNewOwnerPassword(e.target.value)}
-                placeholder="Minimum 8 characters"
+                type="text"
+                value={editCredentialsForm.name}
+                onChange={(e) => setEditCredentialsForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder="e.g. Rahul Sharma"
                 className="bg-slate-900 border-slate-800 text-white text-xs h-10"
               />
             </div>
+
+            {/* Owner Login ID (Phone / Email) */}
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-1">
+                Owner Login ID (Phone or Email) *
+              </label>
+              <Input
+                type="text"
+                value={editCredentialsForm.loginId}
+                onChange={(e) => setEditCredentialsForm((prev) => ({ ...prev, loginId: e.target.value }))}
+                placeholder="e.g. 9876543210 or owner@example.com"
+                className="bg-slate-900 border-slate-800 text-white font-mono text-xs h-10"
+                required
+              />
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                The restaurant owner uses this identifier on the login screen.
+              </span>
+            </div>
+
+            {/* Owner Password */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-bold text-slate-300">Password *</label>
+                <button
+                  type="button"
+                  onClick={() => setShowModalPassword((v) => !v)}
+                  className="text-[11px] text-orange-400 hover:text-orange-300 flex items-center gap-1 font-medium"
+                >
+                  {showModalPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <span>{showModalPassword ? 'Hide' : 'Reveal'}</span>
+                </button>
+              </div>
+
+              <div className="relative">
+                <Input
+                  type={showModalPassword ? 'text' : 'password'}
+                  value={editCredentialsForm.password}
+                  onChange={(e) => setEditCredentialsForm((prev) => ({ ...prev, password: e.target.value }))}
+                  placeholder="Minimum 6 characters"
+                  className="bg-slate-900 border-slate-800 text-white font-mono text-xs h-10 pr-10"
+                  required
+                />
+              </div>
+              <span className="text-[10px] text-slate-500 mt-1 block">
+                Minimum 6 characters. Super Admin can view this password anytime.
+              </span>
+            </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsResetPasswordOpen(false)} className="bg-slate-900 border-slate-800 text-slate-300">
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setIsEditCredentialsOpen(false)}
+              className="bg-slate-900 border-slate-800 text-slate-300"
+            >
               Cancel
             </Button>
             <Button
-              onClick={handleConfirmResetPassword}
-              disabled={isResettingPassword || newOwnerPassword.length < 6}
+              onClick={handleSaveCredentials}
+              disabled={isSavingCredentials || !editCredentialsForm.loginId.trim() || editCredentialsForm.password.length < 6}
               className="bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs"
             >
-              {isResettingPassword ? 'Updating...' : 'Set Password'}
+              {isSavingCredentials ? 'Updating Credentials...' : 'Save Credentials'}
             </Button>
           </DialogFooter>
         </DialogContent>

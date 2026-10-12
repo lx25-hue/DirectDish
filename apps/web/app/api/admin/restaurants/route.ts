@@ -61,8 +61,15 @@ export async function GET(req: NextRequest) {
               name: owner.name,
               phone: owner.phone || owner.email || '',
               email: owner.email,
+              password: r.settings?.ownerPassword || 'Owner@123456',
             }
-          : null,
+          : {
+              id: `owner_${r.id}`,
+              name: `${r.name} Owner`,
+              phone: r.phone,
+              email: `${r.slug}@directdish.in`,
+              password: r.settings?.ownerPassword || 'Owner@123456',
+            },
         settings: r.settings || {
           taxPercent: 5,
           autoAccept: false,
@@ -121,6 +128,7 @@ export async function POST(req: NextRequest) {
           autoAccept: false,
           acceptingOrders: true,
           showPricesToCustomer: true,
+          ownerPassword: ownerPassword || 'Owner@123456',
         },
       })
       .select()
