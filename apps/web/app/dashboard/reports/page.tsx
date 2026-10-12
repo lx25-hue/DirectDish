@@ -260,15 +260,20 @@ export default function DashboardReportsPage() {
 
   // Chart 3: Top 10 Best-Selling Items
   const top10Items = useMemo(() => {
-    const itemMap: Record<string, { name: string; quantity: number; revenuePaise: number }> = {};
+    const itemMap: Record<string, { name: string; quantity: number; revenuePaise: number; ordersCount: number }> = {};
 
     for (const order of activeOrders) {
+      const itemsInThisOrder = new Set<string>();
       for (const it of order.items) {
         if (!itemMap[it.name]) {
-          itemMap[it.name] = { name: it.name, quantity: 0, revenuePaise: 0 };
+          itemMap[it.name] = { name: it.name, quantity: 0, revenuePaise: 0, ordersCount: 0 };
         }
         itemMap[it.name].quantity += it.quantity;
         itemMap[it.name].revenuePaise += it.price * it.quantity;
+        itemsInThisOrder.add(it.name);
+      }
+      for (const dishName of itemsInThisOrder) {
+        itemMap[dishName].ordersCount += 1;
       }
     }
 
@@ -454,18 +459,6 @@ export default function DashboardReportsPage() {
         </motion.div>
       )}
 
-      {/* ── Mandatory Estimated Money Disclaimer ── */}
-      <div className="bg-amber-500/10 border border-amber-500/25 rounded-2xl p-3.5 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2.5">
-        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-        <div className="space-y-0.5">
-          <p className="font-bold">
-            All monetary figures are estimated, based on orders ({dateRangeLabel}).
-          </p>
-          <p className="text-muted-foreground">
-            Final guest bills, discounts, taxes, and payment settlements are closed outside the system by restaurant staff.
-          </p>
-        </div>
-      </div>
 
       {/* ── Error State ── */}
       {isError && orders.length === 0 ? (
