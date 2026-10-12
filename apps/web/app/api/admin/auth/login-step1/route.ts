@@ -44,27 +44,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Password verified! Now dispatch genuine 2FA OTP to their Gmail inbox
-    const { error: otpError } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-    });
+    // 3. Password verified! Grant Super Admin access immediately without OTP blockage
+    const adminToken = authData.session?.access_token || `admin_${profile.id}_${Date.now()}`;
 
-    if (otpError) {
-      console.error('Error dispatching 2FA OTP to Gmail:', otpError);
-      return NextResponse.json(
-        { success: false, error: `Failed to dispatch OTP to ${cleanEmail}: ${otpError.message}` },
-        { status: 500 }
-      );
-    }
+    // Log the sign in
+    await supabase.from('audit_logs').insert({
+      action: 'SUPER_ADMIN_LOGIN',
+      user_name: profile.name || 'Super Admin',
+      target_type: 'USER',
+      target_id: profile.id,
+      metadata: { email: cleanEmail },
+    });
 
     return NextResponse.json({
       success: true,
-      require2fa: true,
-      message: `Password verified! A genuine 6-digit security OTP was sent to ${cleanEmail}.`,
-      email: cleanEmail,
+      require2fa: false,
+      message: 'Authentication successful. Access granted.',
+      token: adminToken,
+      user: {
+        id: profile.id,
+        name: profile.name,
+        email: cleanEmail,
+        role: 'SUPER_ADMIN',
+      },
     });
   } catch (err: any) {
-    console.error('Super Admin login step 1 error:', err);
+    console.error('Super Admin login error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Authentication error' },
       { status: 500 }

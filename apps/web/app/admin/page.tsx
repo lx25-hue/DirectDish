@@ -143,9 +143,9 @@ function SuperAdminConsoleContent() {
   // Audit Logs drawer
   const [isAuditLogsDrawerOpen, setIsAuditLogsDrawerOpen] = useState(false);
 
-  // Super Admin Authentic 2FA & Credentials Gate
+  // Super Admin Credentials Gate (Direct Login & Setup, no OTP blockage)
   const [isGateUnlocked, setIsGateUnlocked] = useState(false);
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'TWO_FACTOR' | 'SETUP' | 'FORGOT_PASSWORD' | 'RESET_PASSWORD'>('LOGIN');
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'SETUP' | 'FORGOT_PASSWORD'>('LOGIN');
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccessMsg, setAuthSuccessMsg] = useState<string | null>(null);
@@ -225,10 +225,15 @@ function SuperAdminConsoleContent() {
         throw new Error(data.error || 'Setup failed');
       }
 
-      setAuthSuccessMsg(data.message);
-      setAuthMode('TWO_FACTOR');
-      setResendCooldown(60);
-      toast.success('Genuine 6-digit OTP dispatched to your Gmail!');
+      setIsGateUnlocked(true);
+      try {
+        sessionStorage.setItem('directdish_super_admin_unlocked', 'true');
+        if (data.token) {
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ token: data.token, user: data.user }));
+        }
+      } catch {}
+
+      toast.success('Super Admin account created! Welcome to DirectDish Admin Console.');
     } catch (err: any) {
       setAuthError(err.message || 'Failed to setup Super Admin');
     } finally {
@@ -236,7 +241,7 @@ function SuperAdminConsoleContent() {
     }
   };
 
-  // 2. Login Step 1: Verify Password & Dispatch Genuine 2FA OTP
+  // 2. Login: Verify Credentials & Unlock Gate Directly
   const handleLoginStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -263,40 +268,6 @@ function SuperAdminConsoleContent() {
         throw new Error(data.error || 'Authentication failed');
       }
 
-      setAuthSuccessMsg(data.message);
-      setAuthMode('TWO_FACTOR');
-      setResendCooldown(60);
-      toast.success('Password verified! Genuine 6-digit OTP sent to your Gmail.');
-    } catch (err: any) {
-      setAuthError(err.message || 'Login failed');
-    } finally {
-      setIsAuthLoading(false);
-    }
-  };
-
-  // 3. Verify Genuine 2FA OTP code from Gmail
-  const handleVerify2fa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthSuccessMsg(null);
-
-    if (!adminOtp || adminOtp.trim().length < 6) {
-      setAuthError('Please enter the 6-digit code received in your Gmail.');
-      return;
-    }
-
-    setIsAuthLoading(true);
-    try {
-      const res = await fetch('/api/admin/auth/verify-2fa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: adminEmail, otp: adminOtp.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Invalid OTP code');
-      }
-
       setIsGateUnlocked(true);
       try {
         sessionStorage.setItem('directdish_super_admin_unlocked', 'true');
@@ -305,37 +276,16 @@ function SuperAdminConsoleContent() {
         }
       } catch {}
 
-      toast.success('2FA Verified! Super Admin Console Access Granted');
+      toast.success('Super Admin access granted! Welcome back.');
     } catch (err: any) {
-      setAuthError(err.message || '2FA verification failed');
+      setAuthError(err.message || 'Login failed');
     } finally {
       setIsAuthLoading(false);
     }
   };
 
-  // 4. Resend Genuine OTP
-  const handleResend2faOtp = async () => {
-    if (resendCooldown > 0) return;
-    setAuthError(null);
-    try {
-      const res = await fetch('/api/admin/auth/login-step1', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Could not resend OTP');
-      }
-      setResendCooldown(60);
-      toast.success('A fresh genuine 6-digit OTP was dispatched to your Gmail');
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to resend OTP');
-    }
-  };
-
-  // 5. Forgot Password Request
-  const handleForgotPassword = async (e: React.FormEvent) => {
+  // 3. Reset Password Directly
+  const handleResetPasswordDirect = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setAuthSuccessMsg(null);
@@ -344,65 +294,28 @@ function SuperAdminConsoleContent() {
       setAuthError('Please enter your administrator Gmail address.');
       return;
     }
+    if (newAdminPassword.length < 6) {
+      setAuthError('New password must be at least 6 characters.');
+      return;
+    }
 
     setIsAuthLoading(true);
     try {
       const res = await fetch('/api/admin/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: adminEmail }),
+        body: JSON.stringify({ email: adminEmail, newPassword: newAdminPassword }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to send reset code');
+        throw new Error(data.error || 'Failed to update password');
       }
 
-      setAuthSuccessMsg(data.message);
-      setAuthMode('RESET_PASSWORD');
-      toast.success('Password reset code dispatched to your Gmail!');
-    } catch (err: any) {
-      setAuthError(err.message || 'Failed to process request');
-    } finally {
-      setIsAuthLoading(false);
-    }
-  };
-
-  // 6. Reset Password with Genuine OTP
-  const handleResetPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthSuccessMsg(null);
-
-    if (!adminOtp || adminOtp.trim().length < 6) {
-      setAuthError('Please enter the 6-digit reset code from your email.');
-      return;
-    }
-    if (newAdminPassword.length < 6) {
-      setAuthError('Password must be at least 6 characters.');
-      return;
-    }
-
-    setIsAuthLoading(true);
-    try {
-      const res = await fetch('/api/admin/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: adminEmail,
-          otp: adminOtp.trim(),
-          newPassword: newAdminPassword,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Password reset failed');
-      }
-
-      toast.success('Password updated successfully! Please sign in.');
+      toast.success('Password updated successfully! Please sign in with your new password.');
       setAuthMode('LOGIN');
-      setAdminPassword('');
-      setAdminOtp('');
-      setAuthSuccessMsg('Password updated successfully. Please sign in with your new password.');
+      setAdminPassword(newAdminPassword);
+      setNewAdminPassword('');
+      setAuthSuccessMsg('Password updated successfully! Sign in below.');
     } catch (err: any) {
       setAuthError(err.message || 'Failed to reset password');
     } finally {
@@ -775,11 +688,9 @@ function SuperAdminConsoleContent() {
             </div>
             <h1 className="text-2xl font-black text-white tracking-tight">DirectDish Super Admin</h1>
             <p className="text-xs text-slate-400">
-              {authMode === 'SETUP' && 'First-Time Setup: Register your Super Administrator account.'}
+              {authMode === 'SETUP' && 'First-Time Setup: Register your Super Administrator Gmail & Master Password.'}
               {authMode === 'LOGIN' && 'Platform Control Console. Sign in with your registered admin credentials.'}
-              {authMode === 'TWO_FACTOR' && 'Two-Factor Authentication: Verify genuine 6-digit OTP sent to your Gmail.'}
-              {authMode === 'FORGOT_PASSWORD' && 'Account Recovery: Receive a genuine 6-digit password reset OTP.'}
-              {authMode === 'RESET_PASSWORD' && 'Set New Password: Enter the genuine 6-digit reset OTP from your Gmail.'}
+              {authMode === 'FORGOT_PASSWORD' && 'Account Recovery: Reset your Super Admin Master Password directly.'}
             </p>
           </div>
 
@@ -804,7 +715,7 @@ function SuperAdminConsoleContent() {
                 <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300 flex items-start gap-2">
                   <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
                   <span>
-                    No Super Admin account found. Enter your actual Gmail to establish the primary platform root owner.
+                    No Super Admin account found. Enter your administrator Gmail and create your Master Password to get started.
                   </span>
                 </div>
 
@@ -872,11 +783,11 @@ function SuperAdminConsoleContent() {
                   {isAuthLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Creating Account & Dispatching OTP...</span>
+                      <span>Creating Super Admin Account...</span>
                     </>
                   ) : (
                     <>
-                      <span>Register Super Admin & Send 2FA OTP</span>
+                      <span>Register & Open Super Admin Console</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -946,11 +857,11 @@ function SuperAdminConsoleContent() {
                   {isAuthLoading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Verifying & Sending 2FA Code...</span>
+                      <span>Verifying Credentials...</span>
                     </>
                   ) : (
                     <>
-                      <span>Continue to 2FA Verification</span>
+                      <span>Sign In to Super Admin Console</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -958,89 +869,11 @@ function SuperAdminConsoleContent() {
               </form>
             )}
 
-            {/* ── MODE 3: TWO_FACTOR (Genuine OTP Verification) ── */}
-            {authMode === 'TWO_FACTOR' && (
-              <form onSubmit={handleVerify2fa} className="space-y-4">
-                <div className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Authentic 6-digit OTP dispatched to:</span>
-                    <Badge className="bg-rose-500/15 text-rose-300 border-rose-500/30 text-[10px] font-mono">
-                      2FA ACTIVE
-                    </Badge>
-                  </div>
-                  <p className="font-semibold text-white truncate text-sm">{adminEmail}</p>
-                  <p className="text-[11px] text-slate-400 pt-0.5">
-                    Please check your Gmail inbox (and Spam/Junk folder) for the 6-digit verification code.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    Enter 6-Digit Gmail OTP
-                  </label>
-                  <input
-                    type="text"
-                    value={adminOtp}
-                    onChange={(e) => setAdminOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="123456"
-                    maxLength={6}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-lg text-white placeholder:text-slate-700 font-mono tracking-[0.4em] text-center focus:outline-none focus:border-rose-500 transition font-bold"
-                    required
-                    autoFocus
-                  />
-                </div>
-
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <button
-                    type="button"
-                    onClick={handleResend2faOtp}
-                    disabled={resendCooldown > 0}
-                    className={cn(
-                      'font-medium transition',
-                      resendCooldown > 0 ? 'text-slate-600 cursor-not-allowed' : 'text-rose-400 hover:text-rose-300'
-                    )}
-                  >
-                    {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP to Gmail'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthError(null);
-                      setAuthSuccessMsg(null);
-                      setAuthMode('LOGIN');
-                      setAdminOtp('');
-                    }}
-                    className="text-slate-400 hover:text-slate-200"
-                  >
-                    Back to Login
-                  </button>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={isAuthLoading || adminOtp.length < 6}
-                  className="w-full h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
-                >
-                  {isAuthLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Verifying 2FA Code...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Verify & Unlock Super Admin Console</span>
-                      <ShieldCheck className="w-4 h-4" />
-                    </>
-                  )}
-                </Button>
-              </form>
-            )}
-
-            {/* ── MODE 4: FORGOT_PASSWORD ── */}
+            {/* ── MODE 3: FORGOT_PASSWORD (Direct Reset) ── */}
             {authMode === 'FORGOT_PASSWORD' && (
-              <form onSubmit={handleForgotPassword} className="space-y-4">
+              <form onSubmit={handleResetPasswordDirect} className="space-y-4">
                 <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  Enter your registered Super Admin Gmail. A genuine 6-digit recovery code will be dispatched to your inbox.
+                  Enter your registered Super Admin Gmail and enter your new Master Password.
                 </div>
 
                 <div>
@@ -1058,62 +891,6 @@ function SuperAdminConsoleContent() {
                     />
                     <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="submit"
-                    disabled={isAuthLoading}
-                    className="flex-1 h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
-                  >
-                    {isAuthLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Sending Recovery Code...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Send Password Reset OTP</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthError(null);
-                      setAuthSuccessMsg(null);
-                      setAuthMode('LOGIN');
-                    }}
-                    className="px-3.5 h-11 rounded-xl border border-slate-800 text-xs text-slate-400 hover:text-white transition"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* ── MODE 5: RESET_PASSWORD ── */}
-            {authMode === 'RESET_PASSWORD' && (
-              <form onSubmit={handleResetPassword} className="space-y-4">
-                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1">
-                  <p className="text-slate-400">Password reset OTP sent to:</p>
-                  <p className="font-semibold text-white truncate">{adminEmail}</p>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    6-Digit Recovery OTP from Gmail
-                  </label>
-                  <input
-                    type="text"
-                    value={adminOtp}
-                    onChange={(e) => setAdminOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="123456"
-                    maxLength={6}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-base text-white placeholder:text-slate-700 font-mono tracking-widest text-center focus:outline-none focus:border-rose-500 transition"
-                    required
-                  />
                 </div>
 
                 <div>
@@ -1143,7 +920,7 @@ function SuperAdminConsoleContent() {
                 <div className="flex items-center gap-2">
                   <Button
                     type="submit"
-                    disabled={isAuthLoading || adminOtp.length < 6 || newAdminPassword.length < 6}
+                    disabled={isAuthLoading || newAdminPassword.length < 6}
                     className="flex-1 h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
                   >
                     {isAuthLoading ? (
@@ -1153,7 +930,7 @@ function SuperAdminConsoleContent() {
                       </>
                     ) : (
                       <>
-                        <span>Set New Password & Sign In</span>
+                        <span>Reset Password & Sign In</span>
                         <Check className="w-4 h-4" />
                       </>
                     )}

@@ -77,28 +77,28 @@ export async function POST(req: NextRequest) {
 
     if (profileErr) throw profileErr;
 
-    // Dispatch genuine 2FA OTP to their Gmail
-    const { error: otpErr } = await supabase.auth.signInWithOtp({
-      email: email.toLowerCase(),
-    });
-
-    if (otpErr) {
-      console.warn('Supabase signInWithOtp notice:', otpErr.message);
-    }
-
     // Log the setup in audit logs
     await supabase.from('audit_logs').insert({
       action: 'SETUP_SUPER_ADMIN',
-      user_name: 'Super Admin',
+      user_name: name || 'Super Admin',
       target_type: 'USER',
       target_id: authUserId,
       metadata: { email: email.toLowerCase() },
     });
 
+    const adminToken = `admin_${authUserId}_${Date.now()}`;
+
     return NextResponse.json({
       success: true,
-      message: `Super Admin account initialized. A genuine 6-digit OTP has been sent to ${email}.`,
-      email: email.toLowerCase(),
+      require2fa: false,
+      message: 'Super Admin account created and registered successfully.',
+      token: adminToken,
+      user: {
+        id: authUserId,
+        name: name || 'Super Admin',
+        email: email.toLowerCase(),
+        role: 'SUPER_ADMIN',
+      },
     });
   } catch (err: any) {
     console.error('Super Admin setup error:', err);

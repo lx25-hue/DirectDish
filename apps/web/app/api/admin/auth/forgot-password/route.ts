@@ -31,21 +31,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Dispatch genuine OTP for recovery
-    const { error: otpError } = await supabase.auth.signInWithOtp({
-      email: cleanEmail,
-    });
+    const { newPassword } = await req.json();
 
-    if (otpError) {
-      console.error('Error sending reset OTP:', otpError);
+    if (!newPassword || newPassword.length < 6) {
       return NextResponse.json(
-        { success: false, error: `Failed to send reset code: ${otpError.message}` },
+        { success: false, error: 'New password must be at least 6 characters' },
+        { status: 400 }
+      );
+    }
+
+    // Update password directly using Supabase Auth admin client
+    const { error: updateError } = await supabase.auth.admin.updateUserById(
+      profile.id,
+      { password: newPassword }
+    );
+
+    if (updateError) {
+      console.error('Error updating admin password:', updateError);
+      return NextResponse.json(
+        { success: false, error: `Failed to update password: ${updateError.message}` },
         { status: 500 }
       );
     }
 
     await supabase.from('audit_logs').insert({
-      action: 'REQUEST_SUPER_ADMIN_PASSWORD_RESET',
+      action: 'RESET_SUPER_ADMIN_PASSWORD',
       user_name: 'Super Admin',
       target_type: 'USER',
       target_id: profile.id,
@@ -54,13 +64,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `A genuine 6-digit password reset OTP has been sent to ${cleanEmail}.`,
-      email: cleanEmail,
+      message: 'Super Admin password has been updated successfully. You can now sign in.',
     });
   } catch (err: any) {
-    console.error('Forgot password error:', err);
+    console.error('Password reset error:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to process password reset' },
+      { success: false, error: err.message || 'Failed to update password' },
       { status: 500 }
     );
   }
