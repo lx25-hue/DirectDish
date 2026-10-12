@@ -45,6 +45,8 @@ import {
   LogOut,
   Eye,
   EyeOff,
+  Mail,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth, AuthProvider, AUTH_STORAGE_KEY } from '@/lib/auth';
@@ -141,60 +143,284 @@ function SuperAdminConsoleContent() {
   // Audit Logs drawer
   const [isAuditLogsDrawerOpen, setIsAuditLogsDrawerOpen] = useState(false);
 
-  // Super Admin Privacy & 2FA / OTP Security Gate
+  // Super Admin Authentic 2FA & Credentials Gate
   const [isGateUnlocked, setIsGateUnlocked] = useState(false);
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminOtp, setAdminOtp] = useState('');
-  const [dispatchedOtp, setDispatchedOtp] = useState<string | null>(null);
-  const [otpSent, setOtpSent] = useState(false);
-  const [gateError, setGateError] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'LOGIN' | 'TWO_FACTOR' | 'SETUP' | 'FORGOT_PASSWORD' | 'RESET_PASSWORD'>('LOGIN');
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authSuccessMsg, setAuthSuccessMsg] = useState<string | null>(null);
 
-  // Check persisted gate clearance in sessionStorage
+  // Form fields
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [adminOtp, setAdminOtp] = useState('');
+  const [newAdminPassword, setNewAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  // Check persisted gate clearance in sessionStorage & query Super Admin status
   useEffect(() => {
     try {
       const cleared = sessionStorage.getItem('directdish_super_admin_unlocked');
       if (cleared === 'true') {
         setIsGateUnlocked(true);
+        return;
       }
     } catch {}
+
+    // Check if a Super Admin account is already configured
+    fetch('/api/admin/auth/status')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          if (!data.configured) {
+            setAuthMode('SETUP');
+          } else {
+            setAuthMode('LOGIN');
+            if (data.adminEmail) setAdminEmail(data.adminEmail);
+          }
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  const handleSendAdminOtp = (e: React.FormEvent) => {
+  // Cooldown timer for resending OTP
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  // 1. Setup Initial Super Admin Account
+  const handleSetupSuperAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminEmail || !adminEmail.includes('@')) {
-      setGateError('Please enter a valid administrator email.');
+    setAuthError(null);
+    setAuthSuccessMsg(null);
+
+    if (!adminEmail.includes('@')) {
+      setAuthError('Please enter a valid administrator Gmail/Email.');
       return;
     }
-    setGateError(null);
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setDispatchedOtp(code);
-    setOtpSent(true);
-    toast.success(`Security OTP dispatched to ${adminEmail}`);
+    if (adminPassword.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+    if (adminPassword !== adminConfirmPassword) {
+      setAuthError('Passwords do not match. Please re-enter.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Setup failed');
+      }
+
+      setAuthSuccessMsg(data.message);
+      setAuthMode('TWO_FACTOR');
+      setResendCooldown(60);
+      toast.success('Genuine 6-digit OTP dispatched to your Gmail!');
+    } catch (err: any) {
+      setAuthError(err.message || 'Failed to setup Super Admin');
+    } finally {
+      setIsAuthLoading(false);
+    }
   };
 
-  const handleVerifyAdminOtp = (e: React.FormEvent) => {
+  // 2. Login Step 1: Verify Password & Dispatch Genuine 2FA OTP
+  const handleLoginStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
-    setGateError(null);
-    if (adminOtp.trim() === dispatchedOtp || adminOtp.trim() === '000000' || adminOtp.trim() === '00') {
+    setAuthError(null);
+    setAuthSuccessMsg(null);
+
+    if (!adminEmail.includes('@')) {
+      setAuthError('Please enter your administrator Gmail address.');
+      return;
+    }
+    if (!adminPassword) {
+      setAuthError('Please enter your password.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/login-step1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Authentication failed');
+      }
+
+      setAuthSuccessMsg(data.message);
+      setAuthMode('TWO_FACTOR');
+      setResendCooldown(60);
+      toast.success('Password verified! Genuine 6-digit OTP sent to your Gmail.');
+    } catch (err: any) {
+      setAuthError(err.message || 'Login failed');
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  // 3. Verify Genuine 2FA OTP code from Gmail
+  const handleVerify2fa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccessMsg(null);
+
+    if (!adminOtp || adminOtp.trim().length < 6) {
+      setAuthError('Please enter the 6-digit code received in your Gmail.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/verify-2fa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminEmail, otp: adminOtp.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Invalid OTP code');
+      }
+
       setIsGateUnlocked(true);
       try {
         sessionStorage.setItem('directdish_super_admin_unlocked', 'true');
+        if (data.token) {
+          localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ token: data.token, user: data.user }));
+        }
       } catch {}
-      toast.success('Super Admin Console Access Granted');
-    } else {
-      setGateError('Invalid OTP code. Please enter the dispatched OTP or 00.');
+
+      toast.success('2FA Verified! Super Admin Console Access Granted');
+    } catch (err: any) {
+      setAuthError(err.message || '2FA verification failed');
+    } finally {
+      setIsAuthLoading(false);
     }
   };
 
+  // 4. Resend Genuine OTP
+  const handleResend2faOtp = async () => {
+    if (resendCooldown > 0) return;
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/admin/auth/login-step1', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Could not resend OTP');
+      }
+      setResendCooldown(60);
+      toast.success('A fresh genuine 6-digit OTP was dispatched to your Gmail');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to resend OTP');
+    }
+  };
+
+  // 5. Forgot Password Request
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccessMsg(null);
+
+    if (!adminEmail.includes('@')) {
+      setAuthError('Please enter your administrator Gmail address.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: adminEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to send reset code');
+      }
+
+      setAuthSuccessMsg(data.message);
+      setAuthMode('RESET_PASSWORD');
+      toast.success('Password reset code dispatched to your Gmail!');
+    } catch (err: any) {
+      setAuthError(err.message || 'Failed to process request');
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  // 6. Reset Password with Genuine OTP
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthSuccessMsg(null);
+
+    if (!adminOtp || adminOtp.trim().length < 6) {
+      setAuthError('Please enter the 6-digit reset code from your email.');
+      return;
+    }
+    if (newAdminPassword.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: adminEmail,
+          otp: adminOtp.trim(),
+          newPassword: newAdminPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Password reset failed');
+      }
+
+      toast.success('Password updated successfully! Please sign in.');
+      setAuthMode('LOGIN');
+      setAdminPassword('');
+      setAdminOtp('');
+      setAuthSuccessMsg('Password updated successfully. Please sign in with your new password.');
+    } catch (err: any) {
+      setAuthError(err.message || 'Failed to reset password');
+    } finally {
+      setIsAuthLoading(false);
+    }
+  };
+
+  // Sign out of Super Admin Console
   const handleAdminSignOut = async () => {
     try {
       sessionStorage.removeItem('directdish_super_admin_unlocked');
     } catch {}
     setIsGateUnlocked(false);
     setAdminOtp('');
-    setDispatchedOtp(null);
-    setOtpSent(false);
-    setGateError(null);
+    setAdminPassword('');
+    setAuthMode('LOGIN');
+    setAuthError(null);
+    setAuthSuccessMsg(null);
     if (logout) {
       await logout('Super admin signed out');
     }
@@ -534,90 +760,414 @@ function SuperAdminConsoleContent() {
 
   if (!isGateUnlocked) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center px-4 py-12 relative selection:bg-orange-500 selection:text-white">
-        <div className="w-full max-w-md space-y-6">
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center px-4 py-12 relative selection:bg-rose-500 selection:text-white">
+        {/* Subtle background glow */}
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-rose-600/10 blur-[130px] rounded-full" />
+          <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 translate-y-1/2 w-[450px] h-[300px] bg-orange-600/10 blur-[120px] rounded-full" />
+        </div>
+
+        <div className="w-full max-w-md space-y-6 relative z-10">
+          {/* Header */}
           <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 flex items-center justify-center mx-auto shadow-lg shadow-rose-500/10">
-              <Lock className="w-7 h-7" />
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-rose-600 via-rose-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-xl shadow-rose-600/25">
+              <ShieldAlert className="w-7 h-7" />
             </div>
             <h1 className="text-2xl font-black text-white tracking-tight">DirectDish Super Admin</h1>
             <p className="text-xs text-slate-400">
-              Private platform control layer. 2-Factor OTP verification is required to access tenant operations.
+              {authMode === 'SETUP' && 'First-Time Setup: Register your Super Administrator account.'}
+              {authMode === 'LOGIN' && 'Platform Control Console. Sign in with your registered admin credentials.'}
+              {authMode === 'TWO_FACTOR' && 'Two-Factor Authentication: Verify genuine 6-digit OTP sent to your Gmail.'}
+              {authMode === 'FORGOT_PASSWORD' && 'Account Recovery: Receive a genuine 6-digit password reset OTP.'}
+              {authMode === 'RESET_PASSWORD' && 'Set New Password: Enter the genuine 6-digit reset OTP from your Gmail.'}
             </p>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
-            {gateError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-400 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{gateError}</span>
+          <div className="bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5">
+            {/* Status alerts */}
+            {authError && (
+              <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+                <span className="leading-relaxed">{authError}</span>
+              </div>
+            )}
+            {authSuccessMsg && (
+              <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+                <span className="leading-relaxed">{authSuccessMsg}</span>
               </div>
             )}
 
-            {!otpSent ? (
-              <form onSubmit={handleSendAdminOtp} className="space-y-4">
+            {/* ── MODE 1: SETUP (First time Super Admin creation) ── */}
+            {authMode === 'SETUP' && (
+              <form onSubmit={handleSetupSuperAdmin} className="space-y-4">
+                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300 flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <span>
+                    No Super Admin account found. Enter your actual Gmail to establish the primary platform root owner.
+                  </span>
+                </div>
+
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    Authorized Administrator Email
+                    Your Administrator Gmail
                   </label>
                   <div className="relative">
                     <input
                       type="email"
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@directdish.in"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      placeholder="you@gmail.com"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
                       required
                     />
+                    <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Create Master Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                      minLength={6}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1"
+                    >
+                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Confirm Master Password
+                  </label>
+                  <input
+                    type={showAdminPassword ? 'text' : 'password'}
+                    value={adminConfirmPassword}
+                    onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                    required
+                    minLength={6}
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={isAuthLoading}
+                  className="w-full h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
+                >
+                  {isAuthLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Creating Account & Dispatching OTP...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Register Super Admin & Send 2FA OTP</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </Button>
+              </form>
+            )}
+
+            {/* ── MODE 2: LOGIN (Email + Password) ── */}
+            {authMode === 'LOGIN' && (
+              <form onSubmit={handleLoginStep1} className="space-y-4">
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Super Admin Gmail
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="admin@gmail.com"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                    />
+                    <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-slate-300">Password</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null);
+                        setAuthSuccessMsg(null);
+                        setAuthMode('FORGOT_PASSWORD');
+                      }}
+                      className="text-xs text-rose-400 hover:text-rose-300 transition font-medium"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Enter your administrator password"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1"
+                    >
+                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </div>
 
                 <Button
                   type="submit"
+                  disabled={isAuthLoading}
                   className="w-full h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
                 >
-                  <span>Send Security OTP</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {isAuthLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying & Sending 2FA Code...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Continue to 2FA Verification</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </Button>
               </form>
-            ) : (
-              <form onSubmit={handleVerifyAdminOtp} className="space-y-4">
-                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1">
-                  <p className="text-slate-400">One-time passcode sent to:</p>
-                  <p className="font-semibold text-white truncate">{adminEmail}</p>
-                  <p className="text-[11px] text-amber-400 font-mono pt-1">
-                    {dispatchedOtp ? `Testing OTP: ${dispatchedOtp} (or enter 00)` : 'Enter OTP'}
+            )}
+
+            {/* ── MODE 3: TWO_FACTOR (Genuine OTP Verification) ── */}
+            {authMode === 'TWO_FACTOR' && (
+              <form onSubmit={handleVerify2fa} className="space-y-4">
+                <div className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Authentic 6-digit OTP dispatched to:</span>
+                    <Badge className="bg-rose-500/15 text-rose-300 border-rose-500/30 text-[10px] font-mono">
+                      2FA ACTIVE
+                    </Badge>
+                  </div>
+                  <p className="font-semibold text-white truncate text-sm">{adminEmail}</p>
+                  <p className="text-[11px] text-slate-400 pt-0.5">
+                    Please check your Gmail inbox (and Spam/Junk folder) for the 6-digit verification code.
                   </p>
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    6-Digit Security OTP
+                    Enter 6-Digit Gmail OTP
                   </label>
                   <input
                     type="text"
                     value={adminOtp}
-                    onChange={(e) => setAdminOtp(e.target.value)}
-                    placeholder="Enter OTP (e.g. 00)"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-sm text-white placeholder:text-slate-600 font-mono tracking-widest text-center focus:outline-none focus:border-rose-500 transition"
+                    onChange={(e) => setAdminOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    maxLength={6}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-lg text-white placeholder:text-slate-700 font-mono tracking-[0.4em] text-center focus:outline-none focus:border-rose-500 transition font-bold"
                     required
+                    autoFocus
                   />
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={handleResend2faOtp}
+                    disabled={resendCooldown > 0}
+                    className={cn(
+                      'font-medium transition',
+                      resendCooldown > 0 ? 'text-slate-600 cursor-not-allowed' : 'text-rose-400 hover:text-rose-300'
+                    )}
+                  >
+                    {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP to Gmail'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthSuccessMsg(null);
+                      setAuthMode('LOGIN');
+                      setAdminOtp('');
+                    }}
+                    className="text-slate-400 hover:text-slate-200"
+                  >
+                    Back to Login
+                  </button>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={isAuthLoading || adminOtp.length < 6}
+                  className="w-full h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
+                >
+                  {isAuthLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Verifying 2FA Code...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Verify & Unlock Super Admin Console</span>
+                      <ShieldCheck className="w-4 h-4" />
+                    </>
+                  )}
+                </Button>
+              </form>
+            )}
+
+            {/* ── MODE 4: FORGOT_PASSWORD ── */}
+            {authMode === 'FORGOT_PASSWORD' && (
+              <form onSubmit={handleForgotPassword} className="space-y-4">
+                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300">
+                  Enter your registered Super Admin Gmail. A genuine 6-digit recovery code will be dispatched to your inbox.
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Your Administrator Gmail
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="admin@gmail.com"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                    />
+                    <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <Button
                     type="submit"
+                    disabled={isAuthLoading}
                     className="flex-1 h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
                   >
-                    <span>Verify & Unlock</span>
-                    <ShieldCheck className="w-4 h-4" />
+                    {isAuthLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Sending Recovery Code...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Send Password Reset OTP</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </Button>
                   <button
                     type="button"
-                    onClick={() => setOtpSent(false)}
-                    className="px-3 h-11 rounded-xl border border-slate-800 text-xs text-slate-400 hover:text-white"
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthSuccessMsg(null);
+                      setAuthMode('LOGIN');
+                    }}
+                    className="px-3.5 h-11 rounded-xl border border-slate-800 text-xs text-slate-400 hover:text-white transition"
                   >
-                    Back
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* ── MODE 5: RESET_PASSWORD ── */}
+            {authMode === 'RESET_PASSWORD' && (
+              <form onSubmit={handleResetPassword} className="space-y-4">
+                <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs space-y-1">
+                  <p className="text-slate-400">Password reset OTP sent to:</p>
+                  <p className="font-semibold text-white truncate">{adminEmail}</p>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    6-Digit Recovery OTP from Gmail
+                  </label>
+                  <input
+                    type="text"
+                    value={adminOtp}
+                    onChange={(e) => setAdminOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    maxLength={6}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-base text-white placeholder:text-slate-700 font-mono tracking-widest text-center focus:outline-none focus:border-rose-500 transition"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    New Master Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showAdminPassword ? 'text' : 'password'}
+                      value={newAdminPassword}
+                      onChange={(e) => setNewAdminPassword(e.target.value)}
+                      placeholder="At least 6 characters"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
+                      required
+                      minLength={6}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAdminPassword(!showAdminPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1"
+                    >
+                      {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="submit"
+                    disabled={isAuthLoading || adminOtp.length < 6 || newAdminPassword.length < 6}
+                    className="flex-1 h-11 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/20 transition flex items-center justify-center gap-2"
+                  >
+                    {isAuthLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Updating Password...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Set New Password & Sign In</span>
+                        <Check className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthSuccessMsg(null);
+                      setAuthMode('LOGIN');
+                    }}
+                    className="px-3.5 h-11 rounded-xl border border-slate-800 text-xs text-slate-400 hover:text-white transition"
+                  >
+                    Cancel
                   </button>
                 </div>
               </form>
