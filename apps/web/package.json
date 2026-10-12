@@ -39,7 +39,9 @@
     "qrcode": "^1.5.4",
     "recharts": "^2.12.7",
     "agentation": "^3.1.2",
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "@supabase/supabase-js": "^2.45.4",
+    "@supabase/ssr": "^0.5.1"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

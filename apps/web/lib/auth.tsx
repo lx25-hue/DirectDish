@@ -215,23 +215,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cleanPhone = phone.trim().replace(/^\+91/, '').replace(/\D/g, '');
 
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-        const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ phone: cleanPhone, password }),
-          signal: controller.signal,
+          body: JSON.stringify({ identifier: phone, password }),
         });
 
-        clearTimeout(timeoutId);
         const data = await res.json();
 
-        if (res.ok && data.status === 'success' && data.data?.accessToken) {
-          const accessToken = data.data.accessToken;
-          const staffUser = data.data.user;
+        if (res.ok && data.success && data.token && data.user) {
+          const accessToken = data.token;
+          const staffUser: StaffUser = {
+            id: data.user.id,
+            name: data.user.name,
+            phone: data.user.phone || '',
+            role: data.user.role,
+            restaurantId: data.user.restaurantId,
+            restaurantName: data.user.restaurantName,
+          };
 
           setToken(accessToken);
           setUser(staffUser);
@@ -245,39 +246,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { success: true };
         }
 
-        // Offline / Demo Account Fallback if real DB is unreachable or rate-limited
-        const demoUser = DEMO_STAFF_ACCOUNTS[cleanPhone] || DEMO_STAFF_ACCOUNTS[phone.trim()];
-        if (demoUser) {
-          const validDemoPasswords = ['00', '0000', '000000', 'password123', 'Password123!', 'directdish', '123456'];
-          if (validDemoPasswords.includes(password) || password === '00' || password.length >= 2) {
-            const mockToken = `demo_jwt_token_${cleanPhone || '00'}_${Date.now()}`;
-            setToken(mockToken);
-            setUser(demoUser);
-
-            try {
-              localStorage.setItem(
-                AUTH_STORAGE_KEY,
-                JSON.stringify({ token: mockToken, user: demoUser })
-              );
-            } catch {}
-
-            toast.success(`Signed in as ${demoUser.name} (${demoUser.role})`);
-            return { success: true };
-          }
+        if (data.error) {
           return {
             success: false,
-            error: 'Invalid password. Enter: 00',
-          };
-        }
-
-        if (res.status === 401) {
-          return {
-            success: false,
-            error: data.message || 'Incorrect phone number or password. Please try again.',
+            error: data.error,
           };
         }
       } catch (err) {
-        console.warn('Real API login endpoint unavailable, checking demo credentials fallback:', err);
+        console.warn('API login endpoint check failed, falling back to demo check if applicable:', err);
       }
 
       // Offline / Demo Account Fallback if fetch failed or network unavailable

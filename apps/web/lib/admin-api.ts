@@ -217,7 +217,7 @@ function isDemoError(err: unknown, token: string) {
 
 export async function fetchAdminRestaurants(token: string): Promise<AdminRestaurant[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/restaurants`, {
+    const res = await fetch('/api/admin/restaurants', {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new Error('API request failed');
@@ -235,7 +235,7 @@ export async function toggleAdminRestaurantStatus(
   isActive: boolean
 ): Promise<AdminRestaurant> {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/restaurants/${id}/toggle-status`, {
+    const res = await fetch(`/api/admin/restaurants/${id}/toggle-status`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -271,7 +271,7 @@ export async function resetAdminOwnerPassword(
   newPassword: string
 ): Promise<{ success: boolean; message: string }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/admin/restaurants/${restaurantId}/reset-owner-password`, {
+    const res = await fetch(`/api/admin/restaurants/${restaurantId}/reset-owner-password`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -311,48 +311,17 @@ export async function createAdminRestaurantWizard(
   }
 ): Promise<AdminRestaurant> {
   try {
-    // 1. Create Restaurant
-    const restRes = await fetch(`${API_BASE_URL}/admin/restaurants`, {
+    const res = await fetch('/api/admin/restaurants', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({
-        name: data.name,
-        slug: data.slug,
-        phone: data.phone,
-        taxPercent: data.taxPercent,
-      }),
+      body: JSON.stringify(data),
     });
-    if (!restRes.ok) throw new Error('Failed to create restaurant');
-    const restJson = await restRes.json();
-    const rest = restJson.data;
-
-    // 2. Create Owner
-    if (data.ownerName && data.ownerPhone) {
-      await fetch(`${API_BASE_URL}/admin/restaurants/${rest.id}/owner`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          name: data.ownerName,
-          phone: data.ownerPhone,
-          password: data.ownerPassword || 'password123',
-        }),
-      });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.error || 'Failed to create restaurant');
     }
-
-    // 3. Bulk Create Tables
-    if (data.tableCount > 0) {
-      await fetch(`${API_BASE_URL}/admin/restaurants/${rest.id}/tables/bulk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          count: data.tableCount,
-          prefix: data.tablePrefix || 'Table ',
-          capacity: data.capacityPerTable || 4,
-        }),
-      });
-    }
-
-    return rest;
+    const restJson = await res.json();
+    return restJson.data;
   } catch (err) {
     if (isDemoError(err, token)) {
       const list = getDemoAdminRestaurants();
@@ -412,3 +381,17 @@ export async function fetchAdminAuditLogs(token: string): Promise<AdminAuditLog[
     throw err;
   }
 }
+
+export async function impersonateAdminRestaurant(restaurantId: string): Promise<{ success: boolean; data: any }> {
+  const res = await fetch('/api/admin/impersonate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ restaurantId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to open restaurant workspace');
+  }
+  return await res.json();
+}
+

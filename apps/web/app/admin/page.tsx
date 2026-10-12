@@ -45,7 +45,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAuth, AuthProvider } from '@/lib/auth';
+import { useAuth, AuthProvider, AUTH_STORAGE_KEY } from '@/lib/auth';
 import {
   AdminRestaurant,
   AdminAuditLog,
@@ -54,6 +54,7 @@ import {
   resetAdminOwnerPassword,
   createAdminRestaurantWizard,
   fetchAdminAuditLogs,
+  impersonateAdminRestaurant,
 } from '@/lib/admin-api';
 import { Money } from '@/components/ui-kit/Money';
 import { Button } from '@/components/ui/button';
@@ -110,11 +111,13 @@ function SuperAdminConsoleContent() {
     taxPercent: 5,
     ownerName: '',
     ownerPhone: '',
-    ownerPassword: '00',
+    ownerPassword: 'Owner@123456',
     tableCount: 12,
     tablePrefix: 'Table ',
     capacityPerTable: 4,
   });
+
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
 
   // Audit Logs drawer
   const [isAuditLogsDrawerOpen, setIsAuditLogsDrawerOpen] = useState(false);
@@ -239,6 +242,32 @@ function SuperAdminConsoleContent() {
       toast.error('Failed to reset owner password');
     } finally {
       setIsResettingPassword(false);
+    }
+  };
+
+  // 1-Click Manage as Owner (Super Admin Impersonation)
+  const handleManageAsOwner = async (restaurant: AdminRestaurant) => {
+    setImpersonatingId(restaurant.id);
+    try {
+      const res = await impersonateAdminRestaurant(restaurant.id);
+      if (res.success && res.data) {
+        localStorage.setItem(
+          AUTH_STORAGE_KEY,
+          JSON.stringify({ token: res.data.token, user: res.data.user })
+        );
+        localStorage.setItem(
+          'tablepay_staff_session',
+          JSON.stringify({ token: res.data.token, user: res.data.user })
+        );
+        toast.success(`Accessing ${restaurant.name} workspace as Owner`);
+        router.push('/dashboard/tables');
+      } else {
+        toast.error('Could not switch to restaurant workspace');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Impersonation failed');
+    } finally {
+      setImpersonatingId(null);
     }
   };
 
@@ -772,6 +801,17 @@ function SuperAdminConsoleContent() {
                           <Button
                             variant="outline"
                             size="sm"
+                            disabled={impersonatingId === restaurant.id}
+                            onClick={() => handleManageAsOwner(restaurant)}
+                            className="h-8 px-2.5 text-xs bg-orange-950/40 border-orange-700/60 text-orange-200 hover:bg-orange-900/60 hover:text-white font-medium"
+                            title="Manage as Owner (1-Click Switch)"
+                          >
+                            <ChefHat className="w-3.5 h-3.5 mr-1 text-orange-400" />
+                            {impersonatingId === restaurant.id ? 'Connecting...' : 'Manage'}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               setSelectedRestaurant(restaurant);
                               setIsDetailOpen(true);
@@ -946,19 +986,34 @@ function SuperAdminConsoleContent() {
                 </div>
 
                 {/* 4. Quick Live Navigation Links */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-3">
                   <Button
-                    variant="outline"
-                    asChild
-                    className="h-10 bg-slate-900 border-slate-800 text-slate-200 hover:text-white justify-between text-xs"
+                    onClick={() => handleManageAsOwner(selectedRestaurant)}
+                    disabled={impersonatingId === selectedRestaurant.id}
+                    className="w-full h-11 bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs gap-2 shadow-lg shadow-orange-950/40"
                   >
-                    <Link href={`/r/${selectedRestaurant.slug}/t/preview`} target="_blank">
-                      <span className="flex items-center gap-1.5">
-                        <QrCode className="w-3.5 h-3.5 text-orange-400" /> Customer Menu
-                      </span>
-                      <ExternalLink className="w-3 h-3 text-slate-500" />
-                    </Link>
+                    <ChefHat className="w-4 h-4" />
+                    <span>
+                      {impersonatingId === selectedRestaurant.id
+                        ? 'Connecting to Workspace...'
+                        : `Manage ${selectedRestaurant.name} as Owner`}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 ml-auto" />
                   </Button>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button
+                      variant="outline"
+                      asChild
+                      className="h-10 bg-slate-900 border-slate-800 text-slate-200 hover:text-white justify-between text-xs"
+                    >
+                      <Link href={`/r/${selectedRestaurant.slug}/t/preview`} target="_blank">
+                        <span className="flex items-center gap-1.5">
+                          <QrCode className="w-3.5 h-3.5 text-orange-400" /> Customer Menu
+                        </span>
+                        <ExternalLink className="w-3 h-3 text-slate-500" />
+                      </Link>
+                    </Button>
 
                   <Button
                     variant="outline"
@@ -1306,9 +1361,15 @@ function SuperAdminConsoleContent() {
                         toast.error('Please complete restaurant name and slug');
                         return;
                       }
-                      if (wizardStep === 2 && (!wizardForm.ownerName.trim() || !wizardForm.ownerPhone.trim())) {
-                        toast.error('Please enter owner name and phone');
-                        return;
+                      if (wizardStep === 2) {
+                        if (!wizardForm.ownerName.trim() || !wizardForm.ownerPhone.trim()) {
+                          toast.error('Please enter owner name and phone');
+                          return;
+                        }
+                        if (!wizardForm.ownerPassword || wizardForm.ownerPassword.trim().length < 6) {
+                          toast.error('Owner password must be at least 6 characters');
+                          return;
+                        }
                       }
                       setWizardStep((s) => (s + 1) as any);
                     }}
