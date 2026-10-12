@@ -1028,6 +1028,7 @@ function SuperAdminConsoleContent() {
                     </Link>
                   </Button>
                 </div>
+              </div>
 
                 {/* 5. Restaurant Audit Logs */}
                 <div>
