@@ -848,7 +848,9 @@ function OrderCard({ order, onTransition, onReject, onPrint }: OrderCardProps) {
         <div>
           <div className="flex items-center gap-2">
             <span className="text-xl font-black text-foreground tracking-tight">
-              Table {order.table?.tableNumber || '?'}
+              {order.table?.tableNumber?.toLowerCase().startsWith('table')
+                ? order.table.tableNumber
+                : `Table ${order.table?.tableNumber || '?'}`}
             </span>
             <span className="text-xs font-mono font-bold bg-muted text-foreground px-2 py-0.5 rounded-lg border border-border">
               #{order.orderNo}

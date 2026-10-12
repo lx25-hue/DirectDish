@@ -311,40 +311,60 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(234,88,12,0.15),rgba(255,255,255,0))] pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <div className="text-center max-w-3xl mx-auto space-y-6">
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
-              <span className="text-white">Scan the QR.</span>
-              <br />
-              <span className="text-orange-500">Order the food.</span>
-            </h1>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center pt-4 lg:pt-8">
+            {/* Left Column: Heading, Tagline & Subtext (Shifted Left) */}
+            <div className="text-left lg:col-span-7 space-y-6">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
+                <span className="text-white">Scan the QR.</span>
+                <br />
+                <span className="text-orange-500">Food is here.</span>
+              </h1>
 
-            <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal">
-              The frictionless table ordering system built for a real restaurant.
-            </p>
+              <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal max-w-xl">
+                The frictionless table ordering system built for a real restaurant.
+              </p>
+            </div>
 
-            {/* Quick Action CTAs */}
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-              {/* Prominent Visual Scan Here Option */}
-              <button
-                onClick={() => setIsScannerOpen(true)}
-                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-600 to-rose-600 hover:from-amber-400 hover:via-orange-500 hover:to-rose-500 text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 transition flex items-center gap-2 group ring-2 ring-orange-500/30"
-              >
-                <div className="w-6 h-6 rounded-lg bg-black/20 flex items-center justify-center">
-                  <QrCode className="w-4 h-4 text-white group-hover:rotate-12 transition-transform" />
+            {/* Right Column: Blank QR Scanner Frame with 'Scan Here' Button at the Bottom */}
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+              <div className="w-full max-w-sm bg-gradient-to-b from-slate-900/90 to-slate-950/90 backdrop-blur border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl shadow-orange-500/5 relative overflow-hidden flex flex-col items-center text-center">
+                {/* Decorative scanner frame corners */}
+                <div className="w-full aspect-square max-w-[260px] rounded-2xl bg-slate-950/80 border border-slate-800/80 p-6 relative flex flex-col items-center justify-center group">
+                  {/* Subtle pulsing background glow */}
+                  <div className="absolute inset-0 bg-orange-500/5 rounded-2xl animate-pulse" />
+
+                  {/* Corner Reticles */}
+                  <div className="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-orange-500 rounded-tl-md" />
+                  <div className="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-orange-500 rounded-tr-md" />
+                  <div className="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-orange-500 rounded-bl-md" />
+                  <div className="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-orange-500 rounded-br-md" />
+
+                  {/* Laser Scan Line Animation */}
+                  <div className="absolute inset-x-4 top-4 h-0.5 bg-gradient-to-r from-transparent via-orange-500 to-transparent shadow-[0_0_12px_rgba(249,115,22,0.9)] animate-bounce" />
+
+                  {/* Center Scanning Target / Blank QR Graphic */}
+                  <div className="w-24 h-24 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600 relative z-10 shadow-inner">
+                    <QrCode className="w-14 h-14 text-slate-500/70" strokeWidth={1.5} />
+                  </div>
+
+                  <p className="text-[11px] font-semibold text-slate-400 mt-4 relative z-10 tracking-wide uppercase">
+                    Point camera at table QR
+                  </p>
                 </div>
-                <span>Scan Here</span>
-                <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase tracking-wider">
-                  Live Camera
-                </span>
-              </button>
 
-              <Link
-                href="/dashboard/orders"
-                className="px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-slate-200 font-bold text-sm border border-slate-800 shadow-lg transition flex items-center gap-2"
-              >
-                <LayoutGrid className="w-4 h-4 text-orange-400" />
-                <span>Open Staff Board</span>
-              </Link>
+                {/* Scan Here Button at the Bottom */}
+                <div className="w-full pt-5">
+                  <button
+                    onClick={() => setIsScannerOpen(true)}
+                    className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-600 to-rose-600 hover:from-amber-400 hover:via-orange-500 hover:to-rose-500 text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 transition flex items-center justify-center gap-2 group ring-2 ring-orange-500/30 active:scale-[0.98]"
+                  >
+                    <div className="w-6 h-6 rounded-lg bg-black/20 flex items-center justify-center">
+                      <QrCode className="w-4 h-4 text-white group-hover:rotate-12 transition-transform" />
+                    </div>
+                    <span>Scan Here</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

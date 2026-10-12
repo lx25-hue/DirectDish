@@ -154,7 +154,28 @@ export function getDemoStaffOrders(): StaffOrder[] {
     try {
       const stored = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        let orders: StaffOrder[] = JSON.parse(stored);
+        let changed = false;
+        // Remap any references to deleted/legacy tables (Table 6, 7, 8) to valid Tables 1-5
+        orders = orders.map((o) => {
+          if (o.tableId === 'tbl_7' || o.table?.tableNumber === 'Table 7') {
+            changed = true;
+            return { ...o, tableId: 'tbl_3', table: { id: 'tbl_3', tableNumber: 'Table 3' } };
+          }
+          if (o.tableId === 'tbl_8' || o.table?.tableNumber === 'Table 8') {
+            changed = true;
+            return { ...o, tableId: 'tbl_1', table: { id: 'tbl_1', tableNumber: 'Table 1' } };
+          }
+          if (o.tableId === 'tbl_6' || o.table?.tableNumber === 'Table 6') {
+            changed = true;
+            return { ...o, tableId: 'tbl_2', table: { id: 'tbl_2', tableNumber: 'Table 2' } };
+          }
+          return o;
+        });
+        if (changed) {
+          localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+        }
+        return orders;
       }
     } catch {}
   }
@@ -165,14 +186,14 @@ export function getDemoStaffOrders(): StaffOrder[] {
       id: 'demo_ord_101',
       restaurantId: 'rest_bella_italia',
       tableId: 'tbl_4',
-      sessionId: 'sess_1',
+      sessionId: 'sess_4',
       orderNo: 101,
-      status: 'NEW',
+      status: 'SERVED',
       subtotal: 87000,
       tax: 4350,
       total: 91350,
       customerNote: 'Table near window, extra napkins please.',
-      createdAt: new Date(now - 2 * 60 * 1000).toISOString(), // 2 mins ago (normal)
+      createdAt: new Date(now - 55 * 60 * 1000).toISOString(),
       updatedAt: new Date(now - 2 * 60 * 1000).toISOString(),
       table: { id: 'tbl_4', tableNumber: 'Table 4' },
       items: [
@@ -224,7 +245,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
     {
       id: 'demo_ord_103',
       restaurantId: 'rest_bella_italia',
-      tableId: 'tbl_7',
+      tableId: 'tbl_3',
       sessionId: 'sess_3',
       orderNo: 103,
       status: 'NEW',
@@ -233,7 +254,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
       total: 71400,
       createdAt: new Date(now - 11 * 60 * 1000).toISOString(), // 11 mins ago (red alert!)
       updatedAt: new Date(now - 11 * 60 * 1000).toISOString(),
-      table: { id: 'tbl_7', tableNumber: 'Table 7' },
+      table: { id: 'tbl_3', tableNumber: 'Table 3' },
       items: [
         {
           id: 'item_4',
@@ -421,7 +442,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
     {
       id: 'demo_ord_082',
       restaurantId: 'rest_bella_italia',
-      tableId: 'tbl_7',
+      tableId: 'tbl_2',
       sessionId: 'sess_7d3',
       orderNo: 82,
       status: 'SERVED',
@@ -430,7 +451,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
       total: 79800,
       createdAt: new Date(now - 5 * 86400 * 1000 - 5 * 3600 * 1000).toISOString(),
       updatedAt: new Date(now - 5 * 86400 * 1000 - 4.6 * 3600 * 1000).toISOString(),
-      table: { id: 'tbl_7', tableNumber: 'Table 7' },
+      table: { id: 'tbl_2', tableNumber: 'Table 2' },
       items: [
         { id: 'item_7d4', orderId: 'demo_ord_082', menuItemId: 'item_chicken', name: 'Butter Chicken', price: 38000, quantity: 2 },
       ],
@@ -457,7 +478,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
     {
       id: 'demo_ord_061',
       restaurantId: 'rest_bella_italia',
-      tableId: 'tbl_8',
+      tableId: 'tbl_1',
       sessionId: 'sess_30d2',
       orderNo: 61,
       status: 'SERVED',
@@ -466,7 +487,7 @@ export function getDemoStaffOrders(): StaffOrder[] {
       total: 109200,
       createdAt: new Date(now - 18 * 86400 * 1000).toISOString(),
       updatedAt: new Date(now - 18 * 86400 * 1000 + 12 * 60 * 1000).toISOString(),
-      table: { id: 'tbl_8', tableNumber: 'Table 8' },
+      table: { id: 'tbl_1', tableNumber: 'Table 1' },
       items: [
         { id: 'item_30d3', orderId: 'demo_ord_061', menuItemId: 'item_margherita', name: 'Margherita Classica D.O.P.', price: 52000, quantity: 2 },
       ],
@@ -522,6 +543,22 @@ export function updateDemoStaffOrderStatus(
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(current));
+
+      // Also update the order status in live tables so /dashboard/tables reflects it in real time
+      const live = getDemoLiveTables();
+      let liveUpdated = false;
+      for (const tbl of live) {
+        const orderInTable = tbl.orders.find((o) => o.id === orderId);
+        if (orderInTable) {
+          orderInTable.status = newStatus;
+          liveUpdated = true;
+          // Note: If newStatus is 'SERVED', the order is marked served, but table is NOT cleared!
+          // Table only clears when payment is completed / session closed.
+        }
+      }
+      if (liveUpdated) {
+        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+      }
     } catch {}
   }
   return targetOrder;
@@ -591,127 +628,149 @@ export async function updateStaffOrderStatus(
 // ----------------------------------------------------
 // TABLES & LIVE FLOOR
 // ----------------------------------------------------
+const DEMO_LIVE_TABLES_KEY = 'directdish_demo_live_tables';
+
 export function getDemoLiveTables(): LiveTableData[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'tbl_1',
-      tableNumber: 'Table 1',
-      capacity: 4,
-      isActive: true,
-      isOccupied: true,
-      session: {
-        id: 'sess_4',
-        openedAt: new Date(now - 48 * 60 * 1000).toISOString(),
-        lastOrderAt: new Date(now - 14 * 60 * 1000).toISOString(),
-        ordersCount: 2,
+  const staffTables = getDemoTables();
+  const validTableIds = new Set(staffTables.map((t) => t.id));
+
+  let storedLive: LiveTableData[] = [];
+  if (typeof window !== 'undefined') {
+    try {
+      const s = localStorage.getItem(DEMO_LIVE_TABLES_KEY);
+      if (s) {
+        storedLive = JSON.parse(s);
+      }
+    } catch {}
+  }
+
+  // Filter out any deleted/stale tables (e.g. legacy Table 6, 7, 8)
+  storedLive = storedLive.filter((t) => validTableIds.has(t.id));
+
+  if (storedLive.length === 0) {
+    const now = Date.now();
+    // Default initial live state across the 5 tables
+    storedLive = [
+      {
+        id: 'tbl_1',
+        tableNumber: 'Table 1',
+        capacity: 4,
+        isActive: true,
+        isOccupied: true,
+        session: {
+          id: 'sess_1',
+          openedAt: new Date(now - 48 * 60 * 1000).toISOString(),
+          lastOrderAt: new Date(now - 14 * 60 * 1000).toISOString(),
+          ordersCount: 1,
+        },
+        orders: [
+          { id: 'demo_ord_104', orderNo: 104, status: 'ACCEPTED', total: 78750, itemsCount: 2 },
+        ],
+        estimatedTotal: 78750,
       },
-      orders: [
-        { id: 'demo_ord_101', orderNo: 101, status: 'SERVED', total: 55000, itemsCount: 2 },
-        { id: 'demo_ord_104', orderNo: 104, status: 'ACCEPTED', total: 78750, itemsCount: 2 },
-      ],
-      estimatedTotal: 133750,
-    },
-    {
-      id: 'tbl_2',
-      tableNumber: 'Table 2',
-      capacity: 2,
-      isActive: true,
+      {
+        id: 'tbl_2',
+        tableNumber: 'Table 2',
+        capacity: 2,
+        isActive: true,
+        isOccupied: true,
+        session: {
+          id: 'sess_2',
+          openedAt: new Date(now - 25 * 60 * 1000).toISOString(),
+          lastOrderAt: new Date(now - 6 * 60 * 1000).toISOString(),
+          ordersCount: 1,
+        },
+        orders: [
+          { id: 'demo_ord_102', orderNo: 102, status: 'NEW', total: 54600, itemsCount: 1 },
+        ],
+        estimatedTotal: 54600,
+      },
+      {
+        id: 'tbl_3',
+        tableNumber: 'Table 3',
+        capacity: 6,
+        isActive: true,
+        isOccupied: true,
+        session: {
+          id: 'sess_3',
+          openedAt: new Date(now - 35 * 60 * 1000).toISOString(),
+          lastOrderAt: new Date(now - 11 * 60 * 1000).toISOString(),
+          ordersCount: 2,
+        },
+        orders: [
+          { id: 'demo_ord_103', orderNo: 103, status: 'NEW', total: 71400, itemsCount: 1 },
+          { id: 'demo_ord_105', orderNo: 105, status: 'PREPARING', total: 96600, itemsCount: 1 },
+        ],
+        estimatedTotal: 168000,
+      },
+      {
+        id: 'tbl_4',
+        tableNumber: 'Table 4',
+        capacity: 4,
+        isActive: true,
+        isOccupied: true,
+        session: {
+          id: 'sess_4',
+          openedAt: new Date(now - 55 * 60 * 1000).toISOString(),
+          lastOrderAt: new Date(now - 2 * 60 * 1000).toISOString(),
+          ordersCount: 1,
+        },
+        orders: [
+          { id: 'demo_ord_101', orderNo: 101, status: 'SERVED', total: 91350, itemsCount: 2 },
+        ],
+        estimatedTotal: 91350,
+      },
+      {
+        id: 'tbl_5',
+        tableNumber: 'Table 5',
+        capacity: 4,
+        isActive: true,
+        isOccupied: true,
+        session: {
+          id: 'sess_5',
+          openedAt: new Date(now - 60 * 60 * 1000).toISOString(),
+          lastOrderAt: new Date(now - 28 * 60 * 1000).toISOString(),
+          ordersCount: 1,
+        },
+        orders: [
+          { id: 'demo_ord_106', orderNo: 106, status: 'READY', total: 44100, itemsCount: 1 },
+        ],
+        estimatedTotal: 44100,
+      },
+    ];
+  }
+
+  // Ensure full alignment with configured staff tables
+  const liveMap = new Map(storedLive.map((t) => [t.id, t]));
+  const fullLiveList: LiveTableData[] = staffTables.map((st) => {
+    const existing = liveMap.get(st.id);
+    if (existing) {
+      return {
+        ...existing,
+        tableNumber: st.tableNumber,
+        capacity: st.capacity,
+        isActive: st.isActive,
+      };
+    }
+    return {
+      id: st.id,
+      tableNumber: st.tableNumber,
+      capacity: st.capacity,
+      isActive: st.isActive,
       isOccupied: false,
       session: null,
       orders: [],
       estimatedTotal: 0,
-    },
-    {
-      id: 'tbl_3',
-      tableNumber: 'Table 3',
-      capacity: 6,
-      isActive: true,
-      isOccupied: true,
-      session: {
-        id: 'sess_5',
-        openedAt: new Date(now - 35 * 60 * 1000).toISOString(),
-        lastOrderAt: new Date(now - 22 * 60 * 1000).toISOString(),
-        ordersCount: 1,
-      },
-      orders: [
-        { id: 'demo_ord_105', orderNo: 105, status: 'PREPARING', total: 96600, itemsCount: 1 },
-      ],
-      estimatedTotal: 96600,
-    },
-    {
-      id: 'tbl_4',
-      tableNumber: 'Table 4',
-      capacity: 4,
-      isActive: true,
-      isOccupied: false,
-      session: null,
-      orders: [],
-      estimatedTotal: 0,
-    },
-    {
-      id: 'tbl_5',
-      tableNumber: 'Table 5',
-      capacity: 4,
-      isActive: true,
-      isOccupied: true,
-      session: {
-        id: 'sess_6',
-        openedAt: new Date(now - 60 * 60 * 1000).toISOString(),
-        lastOrderAt: new Date(now - 28 * 60 * 1000).toISOString(),
-        ordersCount: 1,
-      },
-      orders: [
-        { id: 'demo_ord_106', orderNo: 106, status: 'READY', total: 44100, itemsCount: 1 },
-      ],
-      estimatedTotal: 44100,
-    },
-    {
-      id: 'tbl_6',
-      tableNumber: 'Table 6',
-      capacity: 8,
-      isActive: true,
-      isOccupied: false,
-      session: null,
-      orders: [],
-      estimatedTotal: 0,
-    },
-    {
-      id: 'tbl_7',
-      tableNumber: 'Table 7',
-      capacity: 2,
-      isActive: true,
-      isOccupied: true,
-      session: {
-        id: 'sess_3',
-        openedAt: new Date(now - 15 * 60 * 1000).toISOString(),
-        lastOrderAt: new Date(now - 11 * 60 * 1000).toISOString(),
-        ordersCount: 1,
-      },
-      orders: [
-        { id: 'demo_ord_103', orderNo: 103, status: 'NEW', total: 71400, itemsCount: 1 },
-      ],
-      estimatedTotal: 71400,
-    },
-    {
-      id: 'tbl_8',
-      tableNumber: 'Table 8',
-      capacity: 4,
-      isActive: true,
-      isOccupied: true,
-      session: {
-        id: 'sess_8',
-        openedAt: new Date(now - 20 * 60 * 1000).toISOString(),
-        lastOrderAt: new Date(now - 18 * 60 * 1000).toISOString(),
-        ordersCount: 2,
-      },
-      orders: [
-        { id: 'demo_ord_108a', orderNo: 108, status: 'READY', total: 62000, itemsCount: 2 },
-        { id: 'demo_ord_108b', orderNo: 109, status: 'PREPARING', total: 38000, itemsCount: 1 },
-      ],
-      estimatedTotal: 100000,
-    },
-  ];
+    };
+  });
+
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(fullLiveList));
+    } catch {}
+  }
+
+  return fullLiveList;
 }
 
 export async function fetchLiveTables(token: string): Promise<LiveTableData[]> {
@@ -734,10 +793,55 @@ export async function closeTableSession(
       method: 'POST',
     });
   } catch (err) {
-    if (token?.startsWith('demo_') || String(err).includes('database') || String(err).includes('fetch')) {
+    if (token?.startsWith('demo_') || String(err).includes('database') || String(err).includes('fetch') || String(err).includes('Failed to fetch')) {
+      if (typeof window !== 'undefined') {
+        try {
+          const live = getDemoLiveTables();
+          const targetTable = live.find((t) => t.session?.id === sessionId);
+          if (targetTable) {
+            targetTable.isOccupied = false;
+            targetTable.session = null;
+            targetTable.orders = [];
+            targetTable.estimatedTotal = 0;
+            localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+          }
+
+          // Mark any corresponding demo orders as SERVED / Settled
+          const orders = getDemoStaffOrders();
+          let ordersChanged = false;
+          for (const ord of orders) {
+            if (ord.sessionId === sessionId && ord.status !== 'SERVED') {
+              ord.status = 'SERVED';
+              ordersChanged = true;
+            }
+          }
+          if (ordersChanged) {
+            localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+          }
+        } catch {}
+      }
       return { id: sessionId, status: 'CLOSED' };
     }
     throw err;
+  }
+}
+
+export async function clearLiveTable(
+  token: string,
+  tableId: string
+): Promise<void> {
+  if (typeof window !== 'undefined') {
+    try {
+      const live = getDemoLiveTables();
+      const targetTable = live.find((t) => t.id === tableId);
+      if (targetTable) {
+        targetTable.isOccupied = false;
+        targetTable.session = null;
+        targetTable.orders = [];
+        targetTable.estimatedTotal = 0;
+        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+      }
+    } catch {}
   }
 }
 
@@ -750,7 +854,24 @@ export function getDemoTables(): StaffTable[] {
   if (typeof window !== 'undefined') {
     try {
       const s = localStorage.getItem(DEMO_TABLES_KEY);
-      if (s) return JSON.parse(s);
+      if (s) {
+        let parsed: StaffTable[] = JSON.parse(s);
+        // Clean out legacy default tables 6, 7, 8
+        const hasLegacy = parsed.some(
+          (t) =>
+            ['tbl_6', 'tbl_7', 'tbl_8'].includes(t.id) ||
+            ['Table 6', 'Table 7', 'Table 8'].includes(t.tableNumber)
+        );
+        if (hasLegacy) {
+          parsed = parsed.filter(
+            (t) =>
+              !['tbl_6', 'tbl_7', 'tbl_8'].includes(t.id) &&
+              !['Table 6', 'Table 7', 'Table 8'].includes(t.tableNumber)
+          );
+          localStorage.setItem(DEMO_TABLES_KEY, JSON.stringify(parsed));
+        }
+        return parsed;
+      }
     } catch {}
   }
   const initial: StaffTable[] = [
@@ -759,9 +880,6 @@ export function getDemoTables(): StaffTable[] {
     { id: 'tbl_3', tableNumber: 'Table 3', capacity: 6, isActive: true, qrToken: 'token_tbl_03_c7d1' },
     { id: 'tbl_4', tableNumber: 'Table 4', capacity: 4, isActive: true, qrToken: 'token_tbl_04_d6c0' },
     { id: 'tbl_5', tableNumber: 'Table 5', capacity: 4, isActive: true, qrToken: 'token_tbl_05_e5b9' },
-    { id: 'tbl_6', tableNumber: 'Table 6', capacity: 8, isActive: false, qrToken: 'token_tbl_06_f4a8' },
-    { id: 'tbl_7', tableNumber: 'Table 7', capacity: 2, isActive: true, qrToken: 'token_tbl_07_g3z7' },
-    { id: 'tbl_8', tableNumber: 'Table 8', capacity: 4, isActive: true, qrToken: 'token_tbl_08_h2y6' },
   ];
   if (typeof window !== 'undefined') {
     try { localStorage.setItem(DEMO_TABLES_KEY, JSON.stringify(initial)); } catch {}

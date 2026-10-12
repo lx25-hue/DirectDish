@@ -161,12 +161,21 @@ function TableCard({ table, onClick }: TableCardProps) {
           {table.tableNumber}
         </span>
         {isOccupied ? (
-          <Badge
-            variant="secondary"
-            className="text-[10px] px-1.5 py-0.5 h-auto bg-primary/10 text-primary border-0"
-          >
-            {table.orders.length} order{table.orders.length !== 1 ? 's' : ''}
-          </Badge>
+          table.orders.length > 0 && table.orders.every((o) => o.status === 'SERVED') ? (
+            <Badge
+              variant="secondary"
+              className="text-[10px] px-1.5 py-0.5 h-auto bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold"
+            >
+              Served · Dining
+            </Badge>
+          ) : (
+            <Badge
+              variant="secondary"
+              className="text-[10px] px-1.5 py-0.5 h-auto bg-primary/10 text-primary border-0"
+            >
+              {table.orders.length} order{table.orders.length !== 1 ? 's' : ''}
+            </Badge>
+          )
         ) : (
           <Badge
             variant="outline"
@@ -424,9 +433,11 @@ export default function DashboardTablesPage() {
     try {
       await closeTableSession(token, selectedTable.session.id);
       setShowCloseConfirm(false);
+      const tblNum = selectedTable.tableNumber;
       setSelectedTable(null);
       await queryClient.invalidateQueries({ queryKey: ['live-tables'] });
-      toast.success(`${selectedTable.tableNumber} closed`);
+      await queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
+      toast.success(`Payment settled. ${tblNum} is now cleared and free!`);
     } catch {
       toast.error('Failed to close table');
     } finally {
@@ -473,19 +484,32 @@ export default function DashboardTablesPage() {
     );
   }
 
-  // ── Derived: session total ──
+  // ── Derived: session total & occupancy ──
   const sessionTotal = selectedTable
     ? selectedTable.orders.reduce((sum, o) => sum + o.total, 0)
     : 0;
 
+  const occupancyRate = counts.all > 0 ? Math.round((counts.occupied / counts.all) * 100) : 0;
+
+  const isSelectedTableAllServed =
+    selectedTable?.isOccupied &&
+    selectedTable.orders.length > 0 &&
+    selectedTable.orders.every((o) => o.status === 'SERVED');
+
   return (
-    <div className="flex flex-col h-full gap-4 p-4 sm:p-6">
+    <div className="flex flex-col h-full gap-5 p-4 sm:p-6">
       {/* Page header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Floor View</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-foreground">Floor View</h1>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Live Sync
+            </span>
+          </div>
           <p className="text-sm text-muted-foreground mt-0.5">
-            {counts.occupied} occupied · {counts.free} free
+            {counts.occupied} occupied · {counts.free} free · {occupancyRate}% floor capacity
           </p>
         </div>
 
@@ -507,6 +531,89 @@ export default function DashboardTablesPage() {
             <RefreshCw className="w-3.5 h-3.5" />
             Refresh
           </Button>
+        </div>
+      </div>
+
+      {/* ── Live Occupancy & Status Metrics Bar ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* Metric 1: Occupancy Rate */}
+        <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between shadow-soft-xs">
+          <div className="flex items-center justify-between text-muted-foreground mb-1">
+            <span className="text-xs font-semibold uppercase tracking-wider">Occupancy Rate</span>
+            <Users className="w-4 h-4 text-primary" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-black text-foreground">{occupancyRate}%</span>
+            <span className="text-xs text-muted-foreground font-medium">({counts.occupied}/{counts.all} tables)</span>
+          </div>
+          <div className="w-full bg-muted rounded-full h-1.5 mt-2.5 overflow-hidden">
+            <div
+              className={cn(
+                'h-full rounded-full transition-all duration-500',
+                occupancyRate >= 80 ? 'bg-amber-500' : occupancyRate >= 50 ? 'bg-primary' : 'bg-emerald-500'
+              )}
+              style={{ width: `${occupancyRate}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Metric 2: Ready to Serve */}
+        <div
+          className={cn(
+            'rounded-2xl border p-4 flex flex-col justify-between shadow-soft-xs transition-colors',
+            counts.ready > 0
+              ? 'border-green-500/40 bg-green-500/5 dark:bg-green-950/20'
+              : 'border-border bg-card'
+          )}
+        >
+          <div className="flex items-center justify-between text-muted-foreground mb-1">
+            <span className="text-xs font-semibold uppercase tracking-wider">Ready to Serve</span>
+            <CheckCircle2
+              className={cn(
+                'w-4 h-4',
+                counts.ready > 0 ? 'text-green-500 animate-pulse' : 'text-muted-foreground'
+              )}
+            />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-black text-foreground">{counts.ready}</span>
+            <span className="text-xs text-muted-foreground font-medium">
+              {counts.ready === 1 ? 'table' : 'tables'} ready
+            </span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-2">
+            {counts.ready > 0 ? 'Plated dishes waiting for runner' : 'No orders awaiting pickup'}
+          </p>
+        </div>
+
+        {/* Metric 3: Active / Dining */}
+        <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between shadow-soft-xs">
+          <div className="flex items-center justify-between text-muted-foreground mb-1">
+            <span className="text-xs font-semibold uppercase tracking-wider">Active Tables</span>
+            <Utensils className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-black text-foreground">{counts.occupied}</span>
+            <span className="text-xs text-muted-foreground font-medium">currently seated</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-2">
+            {counts.occupied > 0 ? 'Dining now · Clears on payment' : 'All tables currently free'}
+          </p>
+        </div>
+
+        {/* Metric 4: Free / Available */}
+        <div className="rounded-2xl border border-border bg-card p-4 flex flex-col justify-between shadow-soft-xs">
+          <div className="flex items-center justify-between text-muted-foreground mb-1">
+            <span className="text-xs font-semibold uppercase tracking-wider">Available Free</span>
+            <CircleDot className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-black text-foreground">{counts.free}</span>
+            <span className="text-xs text-muted-foreground font-medium">ready to seat</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-2">
+            {counts.free > 0 ? 'Clean & ready for new guests' : 'Full capacity · No free tables'}
+          </p>
         </div>
       </div>
 
@@ -587,9 +694,15 @@ export default function DashboardTablesPage() {
                     {selectedTable.tableNumber}
                   </SheetTitle>
                   {selectedTable.isOccupied ? (
-                    <Badge className="bg-primary/10 text-primary border-0 text-xs">
-                      Occupied
-                    </Badge>
+                    isSelectedTableAllServed ? (
+                      <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 text-xs font-semibold">
+                        Served · Dining
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-primary/10 text-primary border-0 text-xs">
+                        Occupied
+                      </Badge>
+                    )
                   ) : (
                     <Badge variant="outline" className="text-xs border-dashed text-muted-foreground">
                       Free
@@ -613,6 +726,19 @@ export default function DashboardTablesPage() {
 
               {/* Orders list */}
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+                {/* Notice if all orders are served */}
+                {isSelectedTableAllServed && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5 shadow-sm">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">All orders served to table</p>
+                      <p className="text-emerald-700 dark:text-emerald-300 mt-0.5">
+                        Table stays occupied while guests dine. Once payment is received, click <strong>Payment Done · Clear Table</strong> below to make this table Free.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {selectedTable.orders.length === 0 ? (
                   <div className="text-center py-12 text-muted-foreground text-sm">
                     No orders yet.
@@ -636,7 +762,7 @@ export default function DashboardTablesPage() {
                 )}
               </div>
 
-              {/* Footer: total + close table */}
+              {/* Footer: total + clear / close table */}
               {selectedTable.isOccupied && selectedTable.session && (
                 <div className="border-t border-border px-5 py-4 space-y-3 bg-background">
                   {/* Session total */}
@@ -647,15 +773,15 @@ export default function DashboardTablesPage() {
                     </span>
                   </div>
 
-                  {/* Close table — owners & managers only */}
+                  {/* Payment Done & Clear Table — prominent action */}
                   {canManage && (
                     <Button
-                      variant="outline"
-                      className="w-full gap-2 text-destructive border-destructive/30 hover:bg-destructive/10"
+                      size="lg"
+                      className="w-full gap-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold shadow-lg shadow-green-600/20 active:scale-[0.99] transition"
                       onClick={() => setShowCloseConfirm(true)}
                     >
-                      <ShieldCheck className="w-4 h-4" />
-                      Close Table
+                      <CheckCircle2 className="w-4 h-4" />
+                      Payment Done · Clear Table
                     </Button>
                   )}
                 </div>
@@ -689,14 +815,13 @@ export default function DashboardTablesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Close Table confirmation ── */}
+      {/* ── Payment Done / Clear Table confirmation ── */}
       <Dialog open={showCloseConfirm} onOpenChange={setShowCloseConfirm}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Close {selectedTable?.tableNumber}?</DialogTitle>
+            <DialogTitle>Payment Done & Clear {selectedTable?.tableNumber}?</DialogTitle>
             <DialogDescription>
-              Customer left / table cleared. This will close the session and free the table.
-              All pending orders should be resolved first.
+              Confirm that payment has been received and customer is finished. This will close the session and immediately clear {selectedTable?.tableNumber} back to Free.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
@@ -704,11 +829,11 @@ export default function DashboardTablesPage() {
               Go Back
             </Button>
             <Button
-              variant="destructive"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
               disabled={!!closingSessionId}
               onClick={handleCloseTable}
             >
-              {closingSessionId ? 'Closing…' : 'Close Table'}
+              {closingSessionId ? 'Clearing…' : 'Confirm Payment & Clear Table'}
             </Button>
           </DialogFooter>
         </DialogContent>
