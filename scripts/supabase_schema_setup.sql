@@ -1,6 +1,7 @@
 -- ====================================================================
 -- DirectDish Multi-Tenant Database Schema with Row-Level Security (RLS)
 -- Run this in your Supabase Project -> SQL Editor
+-- This script is 100% idempotent: safe to re-run multiple times!
 -- ====================================================================
 
 -- 1. Enable UUID Extension
@@ -47,7 +48,7 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
     category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     description TEXT,
-    price INT NOT NULL DEFAULT 0, -- in whole currency or paise
+    price INT NOT NULL DEFAULT 0,
     image_url TEXT,
     is_veg BOOLEAN DEFAULT true,
     is_available BOOLEAN DEFAULT true,
@@ -135,31 +136,37 @@ ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 -- ====================================================================
--- RLS Policies (Tenant Isolation & Anti-Tamper Protection)
+-- RLS Policies (With DROP POLICY IF EXISTS for Safe Re-execution)
 -- ====================================================================
 
 -- 1. Restaurants Policies
+DROP POLICY IF EXISTS "Public can view active restaurants" ON public.restaurants;
 CREATE POLICY "Public can view active restaurants"
 ON public.restaurants FOR SELECT
 USING (is_active = true);
 
+DROP POLICY IF EXISTS "Super admin has full restaurant access" ON public.restaurants;
 CREATE POLICY "Super admin has full restaurant access"
 ON public.restaurants FOR ALL
 USING (public.is_super_admin());
 
+DROP POLICY IF EXISTS "Owner can update their restaurant" ON public.restaurants;
 CREATE POLICY "Owner can update their restaurant"
 ON public.restaurants FOR UPDATE
 USING (id = public.get_user_restaurant_id());
 
 -- 2. Profiles Policies
+DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 CREATE POLICY "Users can view their own profile"
 ON public.profiles FOR SELECT
 USING (id = auth.uid() OR public.is_super_admin());
 
+DROP POLICY IF EXISTS "Super admin can manage all profiles" ON public.profiles;
 CREATE POLICY "Super admin can manage all profiles"
 ON public.profiles FOR ALL
 USING (public.is_super_admin());
 
+DROP POLICY IF EXISTS "Owners can view and manage their restaurant staff" ON public.profiles;
 CREATE POLICY "Owners can view and manage their restaurant staff"
 ON public.profiles FOR ALL
 USING (
@@ -168,56 +175,69 @@ USING (
 );
 
 -- 3. Categories & Menu Items Policies
+DROP POLICY IF EXISTS "Public can view menu categories" ON public.categories;
 CREATE POLICY "Public can view menu categories"
 ON public.categories FOR SELECT
 USING (true);
 
+DROP POLICY IF EXISTS "Super admin can manage categories" ON public.categories;
 CREATE POLICY "Super admin can manage categories"
 ON public.categories FOR ALL
 USING (public.is_super_admin());
 
+DROP POLICY IF EXISTS "Staff can manage their restaurant categories" ON public.categories;
 CREATE POLICY "Staff can manage their restaurant categories"
 ON public.categories FOR ALL
 USING (restaurant_id = public.get_user_restaurant_id());
 
+DROP POLICY IF EXISTS "Public can view available menu items" ON public.menu_items;
 CREATE POLICY "Public can view available menu items"
 ON public.menu_items FOR SELECT
 USING (is_available = true OR public.is_super_admin() OR restaurant_id = public.get_user_restaurant_id());
 
+DROP POLICY IF EXISTS "Super admin can manage all menu items" ON public.menu_items;
 CREATE POLICY "Super admin can manage all menu items"
 ON public.menu_items FOR ALL
 USING (public.is_super_admin());
 
+DROP POLICY IF EXISTS "Staff can manage their restaurant menu items" ON public.menu_items;
 CREATE POLICY "Staff can manage their restaurant menu items"
 ON public.menu_items FOR ALL
 USING (restaurant_id = public.get_user_restaurant_id());
 
 -- 4. Tables & Orders Policies
+DROP POLICY IF EXISTS "Public can view active tables" ON public.tables;
 CREATE POLICY "Public can view active tables"
 ON public.tables FOR SELECT
 USING (true);
 
+DROP POLICY IF EXISTS "Staff and Super Admin can manage tables" ON public.tables;
 CREATE POLICY "Staff and Super Admin can manage tables"
 ON public.tables FOR ALL
 USING (public.is_super_admin() OR restaurant_id = public.get_user_restaurant_id());
 
+DROP POLICY IF EXISTS "Public can insert orders" ON public.orders;
 CREATE POLICY "Public can insert orders"
 ON public.orders FOR INSERT
 WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public can view their placed order" ON public.orders;
 CREATE POLICY "Public can view their placed order"
 ON public.orders FOR SELECT
 USING (true);
 
+DROP POLICY IF EXISTS "Staff and Super Admin can manage orders" ON public.orders;
 CREATE POLICY "Staff and Super Admin can manage orders"
 ON public.orders FOR ALL
 USING (public.is_super_admin() OR restaurant_id = public.get_user_restaurant_id());
 
 -- 5. Audit Logs Policies
+DROP POLICY IF EXISTS "Super admin can view audit logs" ON public.audit_logs;
 CREATE POLICY "Super admin can view audit logs"
 ON public.audit_logs FOR SELECT
 USING (public.is_super_admin());
 
+DROP POLICY IF EXISTS "System can insert audit logs" ON public.audit_logs;
 CREATE POLICY "System can insert audit logs"
 ON public.audit_logs FOR INSERT
 WITH CHECK (true);
