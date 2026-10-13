@@ -765,7 +765,7 @@ export default function DashboardMenuPage() {
       prev?.map(i => i.id === item.id ? { ...i, isAvailable: !i.isAvailable } : i)
     );
     try {
-      await toggleMenuItemAvailability(token, item.id);
+      await toggleMenuItemAvailability(token, item.id, !item.isAvailable);
     } catch {
       // Rollback
       setItemOrder(prev => prev.map(i => i.id === item.id ? { ...i, isAvailable: item.isAvailable } : i));

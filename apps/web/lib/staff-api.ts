@@ -1630,13 +1630,14 @@ export async function deleteMenuItem(token: string, id: string): Promise<{ succe
 
 export async function toggleMenuItemAvailability(
   token: string,
-  id: string
+  id: string,
+  explicitAvailable?: boolean
 ): Promise<StaffMenuItem> {
   const slug = getActiveRestaurantSlug();
   try {
     const items = getDemoMenuItems();
     const curr = items.find((i) => i.id === id);
-    const newAvail = curr ? !curr.isAvailable : true;
+    const newAvail = explicitAvailable !== undefined ? explicitAvailable : (curr ? !curr.isAvailable : false);
     const updated = await staffFetch<StaffMenuItem>(token, `/menu/items/${id}/availability`, {
       method: 'PATCH',
       body: JSON.stringify({ isAvailable: newAvail }),

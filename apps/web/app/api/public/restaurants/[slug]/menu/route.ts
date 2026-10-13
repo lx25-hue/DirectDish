@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  dbGetRestaurantBySlug,
+  dbGetRestaurantById,
+  dbResolveRestaurantId,
   dbGetCategories,
   dbGetMenuItems,
-  dbGetTables,
   dbGetTableByToken,
 } from '@/lib/supabase-db';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 function parseTableNumber(token?: string | null): { tableNumber: string; numeric: number } {
   if (!token) return { tableNumber: 'Table 1', numeric: 1 };
@@ -25,12 +28,12 @@ export async function GET(
   try {
     const { slug } = params;
     const token = req.nextUrl.searchParams.get('token');
-    const { tableNumber } = parseTableNumber(token);
 
     // 1. Resolve restaurant from Supabase
-    let rest = await dbGetRestaurantBySlug(slug);
+    const restId = await dbResolveRestaurantId(slug);
+    const rest = await dbGetRestaurantById(restId);
 
-    let restaurantName = slug
+    let restaurantName = rest?.name || slug
       .split(/[-_]/)
       .filter(Boolean)
       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
@@ -44,73 +47,117 @@ export async function GET(
       brandColor: '#ea580c',
     };
 
+    if (rest?.settings) {
+      settings = {
+        acceptingOrders: rest.settings.acceptingOrders !== false,
+        autoAccept: Boolean(rest.settings.autoAccept),
+        taxPercent: Number(rest.settings.taxPercent) || 5,
+        showPricesToCustomer: rest.settings.showPricesToCustomer !== false,
+        brandColor: rest.settings.brandColor || '#ea580c',
+      };
+    }
+
+    // 2. Resolve Table Number & Status
+    let { tableNumber } = parseTableNumber(token);
     let isOccupied = false;
-    let menuCategories: any[] = [];
 
-    if (rest) {
-      restaurantName = rest.name || restaurantName;
-      if (rest.settings) {
-        settings = {
-          acceptingOrders: rest.settings.acceptingOrders !== false,
-          autoAccept: Boolean(rest.settings.autoAccept),
-          taxPercent: Number(rest.settings.taxPercent) || 5,
-          showPricesToCustomer: rest.settings.showPricesToCustomer !== false,
-          brandColor: rest.settings.brandColor || '#ea580c',
-        };
-      }
-
-      // Check table status
-      if (token) {
-        const table = await dbGetTableByToken(token);
-        if (table) {
-          isOccupied = Boolean(table.is_occupied);
-        }
-      }
-
-      // 2. Fetch categories and menu items from Supabase
-      const categories = await dbGetCategories(rest.id);
-      const items = await dbGetMenuItems(rest.id);
-
-      if (categories.length > 0 && items.length > 0) {
-        menuCategories = categories
-          .map((cat) => ({
-            id: cat.id,
-            name: cat.name,
-            displayOrder: cat.display_order,
-            items: items
-              .filter((it) => it.category_id === cat.id)
-              .map((it) => ({
-                id: it.id,
-                name: it.name,
-                description: it.description || null,
-                price: it.price,
-                displayOrder: it.display_order,
-                isAvailable: it.is_available,
-                isVeg: it.is_veg,
-                imageUrl: it.image_url || null,
-              })),
-          }))
-          .filter((cat) => cat.items.length > 0);
+    if (token) {
+      const table = await dbGetTableByToken(token);
+      if (table) {
+        tableNumber = table.table_number.toLowerCase().startsWith('table')
+          ? table.table_number
+          : `Table ${table.table_number}`;
+        isOccupied = Boolean(table.is_occupied);
       }
     }
 
-    return NextResponse.json({
-      status: 'success',
-      data: {
-        restaurant: {
-          name: restaurantName,
-          slug,
-          settings,
+    // 3. Fetch categories and menu items from Supabase
+    const categories = await dbGetCategories(restId);
+    const items = await dbGetMenuItems(restId);
+
+    let menuCategories: any[] = [];
+
+    if (categories.length > 0) {
+      const assignedItemIds = new Set<string>();
+
+      menuCategories = categories.map((cat) => {
+        const catItems = items.filter((it) => it.category_id === cat.id);
+        catItems.forEach((it) => assignedItemIds.add(it.id));
+        return {
+          id: cat.id,
+          name: cat.name,
+          displayOrder: cat.display_order ?? 0,
+          items: catItems.map((it) => ({
+            id: it.id,
+            name: it.name,
+            description: it.description || null,
+            price: it.price,
+            displayOrder: it.display_order ?? 0,
+            isAvailable: it.is_available !== false,
+            isVeg: Boolean(it.is_veg),
+            imageUrl: it.image_url || null,
+          })),
+        };
+      });
+
+      // Capture any orphaned/uncategorized dishes in first category so no dishes are lost
+      const orphaned = items.filter((it) => !assignedItemIds.has(it.id));
+      if (orphaned.length > 0 && menuCategories.length > 0) {
+        menuCategories[0].items.push(
+          ...orphaned.map((it) => ({
+            id: it.id,
+            name: it.name,
+            description: it.description || null,
+            price: it.price,
+            displayOrder: it.display_order ?? 0,
+            isAvailable: it.is_available !== false,
+            isVeg: Boolean(it.is_veg),
+            imageUrl: it.image_url || null,
+          }))
+        );
+      }
+
+      // Filter out completely empty categories if other categories have items
+      const hasAnyItems = menuCategories.some((c) => c.items.length > 0);
+      if (hasAnyItems) {
+        menuCategories = menuCategories.filter((c) => c.items.length > 0);
+      }
+    }
+
+    return NextResponse.json(
+      {
+        status: 'success',
+        data: {
+          restaurant: {
+            name: restaurantName,
+            slug: rest?.slug || slug,
+            settings,
+          },
+          table: {
+            tableNumber,
+            capacity: 4,
+            isOccupied,
+          },
+          menu: menuCategories,
         },
-        table: {
-          tableNumber,
-          capacity: 4,
-          isOccupied,
-        },
-        menu: menuCategories,
       },
-    });
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+        },
+      }
+    );
   } catch (err: any) {
-    return NextResponse.json({ status: 'error', message: err.message }, { status: 500 });
+    return NextResponse.json(
+      { status: 'error', message: err.message },
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store',
+        },
+      }
+    );
   }
 }

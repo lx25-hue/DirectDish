@@ -568,9 +568,9 @@ export async function fetchPublicMenu(
 ): Promise<PublicMenuResponse> {
   try {
     return await apiRequest<PublicMenuResponse>(
-      `/public/restaurants/${encodeURIComponent(slug)}/menu?token=${encodeURIComponent(tableToken)}`,
-      {},
-      1500
+      `/public/restaurants/${encodeURIComponent(slug)}/menu?token=${encodeURIComponent(tableToken)}&_t=${Date.now()}`,
+      { cache: 'no-store' },
+      6000
     );
   } catch (err: any) {
     const { tableNumber } = parseTableNumberFromToken(tableToken);
