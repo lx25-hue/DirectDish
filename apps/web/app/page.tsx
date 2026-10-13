@@ -307,44 +307,46 @@ export default function HomePage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28">
+      <section className="relative overflow-hidden pt-6 pb-16 lg:pt-10 lg:pb-24">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(234,88,12,0.15),rgba(255,255,255,0))] pointer-events-none" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center pt-4 lg:pt-8">
-            {/* Left Column: Heading, Tagline & Subtext (Shifted Left) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
+            {/* Left Column: Heading, Tagline & Subtext (Positioned higher, increased font size, 2-line description) */}
             <div className="text-left lg:col-span-7 space-y-6">
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight">
+              <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.08]">
                 <span className="text-white">Scan the QR.</span>
                 <br />
                 <span className="text-orange-500">Food is here.</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-300 leading-relaxed font-normal max-w-xl">
-                The frictionless table ordering system built for a real restaurant.
+              <p className="text-lg sm:text-xl text-slate-300 leading-relaxed font-normal max-w-xl">
+                The frictionless table ordering system
+                <br />
+                built for a real restaurant.
               </p>
             </div>
 
-            {/* Right Column: Blank QR Scanner Frame with 'Scan Here' Button at the Bottom */}
+            {/* Right Column: Blank QR Scanner Frame (outer box removed) with 'Scan Here' Button at the Bottom */}
             <div className="lg:col-span-5 flex justify-center lg:justify-end">
-              <div className="w-full max-w-sm bg-gradient-to-b from-slate-900/90 to-slate-950/90 backdrop-blur border border-slate-800 rounded-3xl p-6 sm:p-7 shadow-2xl shadow-orange-500/5 relative overflow-hidden flex flex-col items-center text-center">
+              <div className="w-full max-w-xs flex flex-col items-center text-center">
                 {/* Decorative scanner frame corners */}
-                <div className="w-full aspect-square max-w-[260px] rounded-2xl bg-slate-950/80 border border-slate-800/80 p-6 relative flex flex-col items-center justify-center group">
+                <div className="w-full aspect-square max-w-[280px] rounded-3xl bg-slate-900/60 border border-slate-800/80 p-6 relative flex flex-col items-center justify-center group shadow-xl">
                   {/* Subtle pulsing background glow */}
-                  <div className="absolute inset-0 bg-orange-500/5 rounded-2xl animate-pulse" />
+                  <div className="absolute inset-0 bg-orange-500/5 rounded-3xl animate-pulse" />
 
                   {/* Corner Reticles */}
-                  <div className="absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-orange-500 rounded-tl-md" />
-                  <div className="absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-orange-500 rounded-tr-md" />
-                  <div className="absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-orange-500 rounded-bl-md" />
-                  <div className="absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-orange-500 rounded-br-md" />
+                  <div className="absolute top-4 left-4 w-6 h-6 border-t-2 border-l-2 border-orange-500 rounded-tl-md" />
+                  <div className="absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-orange-500 rounded-tr-md" />
+                  <div className="absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-orange-500 rounded-bl-md" />
+                  <div className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-orange-500 rounded-br-md" />
 
                   {/* Laser Scan Line Animation */}
-                  <div className="absolute inset-x-4 top-4 h-0.5 bg-gradient-to-r from-transparent via-orange-500 to-transparent shadow-[0_0_12px_rgba(249,115,22,0.9)] animate-bounce" />
+                  <div className="absolute inset-x-5 top-5 h-0.5 bg-gradient-to-r from-transparent via-orange-500 to-transparent shadow-[0_0_12px_rgba(249,115,22,0.9)] animate-bounce" />
 
                   {/* Center Scanning Target / Blank QR Graphic */}
-                  <div className="w-24 h-24 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600 relative z-10 shadow-inner">
-                    <QrCode className="w-14 h-14 text-slate-500/70" strokeWidth={1.5} />
+                  <div className="w-28 h-28 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-center text-slate-600 relative z-10 shadow-inner">
+                    <QrCode className="w-16 h-16 text-slate-500/70" strokeWidth={1.5} />
                   </div>
 
                   <p className="text-[11px] font-semibold text-slate-400 mt-4 relative z-10 tracking-wide uppercase">
@@ -353,7 +355,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Scan Here Button at the Bottom */}
-                <div className="w-full pt-5">
+                <div className="w-full max-w-[280px] pt-4">
                   <button
                     onClick={() => setIsScannerOpen(true)}
                     className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-600 to-rose-600 hover:from-amber-400 hover:via-orange-500 hover:to-rose-500 text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 transition flex items-center justify-center gap-2 group ring-2 ring-orange-500/30 active:scale-[0.98]"
