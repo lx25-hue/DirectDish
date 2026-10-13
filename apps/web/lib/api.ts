@@ -9,7 +9,9 @@ import {
   AuthResponse,
   AuthTokens,
   StaffUser,
+  ApiCategory,
 } from './types';
+import { broadcastRealtimeEvent } from './realtime-channel';
 
 export * from './types';
 
@@ -314,21 +316,223 @@ export const DEMO_MENU_DATA: PublicMenuResponse = {
 };
 
 const LOCAL_STORAGE_ORDERS_KEY = 'directdish_demo_orders';
+const DEMO_STAFF_ORDERS_STORAGE_KEY = 'directdish_demo_staff_orders';
+const DEMO_LIVE_TABLES_KEY = 'directdish_demo_live_tables';
+const DEMO_CATEGORIES_KEY = 'directdish_demo_categories';
+const DEMO_ITEMS_KEY = 'directdish_demo_items';
+const DEMO_ADMIN_RESTAURANTS_KEY = 'directdish_demo_admin_restaurants';
 
-function getLocalDemoOrders(): TableSessionOrder[] {
+/**
+ * Robust Table Token parser - resolves table numbers like "table-1", "tbl_2", "spicy-table-5", etc.
+ */
+export function parseTableNumberFromToken(token: string): { tableNumber: string; numeric: number } {
+  if (!token) return { tableNumber: 'Table 1', numeric: 1 };
+  const cleanToken = decodeURIComponent(token).trim();
+
+  const match =
+    cleanToken.match(/table[-_]?(\d+)/i) ||
+    cleanToken.match(/t[-_]?(\d+)/i) ||
+    cleanToken.match(/(\d+)/);
+
+  if (match && match[1]) {
+    const num = parseInt(match[1], 10);
+    return { tableNumber: `Table ${num}`, numeric: num };
+  }
+
+  const clean = cleanToken.replace(/[-_]/g, ' ').trim();
+  const title = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return { tableNumber: title.startsWith('Table') ? title : `Table ${title}`, numeric: 1 };
+}
+
+/**
+ * Dynamic Restaurant Resolver - matches registered restaurant from Super Admin or formats slug
+ */
+export function resolveRestaurantMeta(slug: string): {
+  name: string;
+  slug: string;
+  settings: {
+    acceptingOrders: boolean;
+    autoAccept: boolean;
+    taxPercent: number;
+    showPricesToCustomer: boolean;
+    brandColor?: string;
+  };
+} {
+  const cleanSlug = (slug || 'demo').toLowerCase().trim();
+
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem(DEMO_ADMIN_RESTAURANTS_KEY);
+      if (stored) {
+        const list = JSON.parse(stored);
+        const found = list.find((r: any) => r.slug?.toLowerCase() === cleanSlug);
+        if (found) {
+          return {
+            name: found.name,
+            slug: found.slug,
+            settings: {
+              acceptingOrders: found.settings?.acceptingOrders ?? true,
+              autoAccept: found.settings?.autoAccept ?? false,
+              taxPercent: Number(found.settings?.taxPercent) || 5,
+              showPricesToCustomer: found.settings?.showPricesToCustomer ?? true,
+              brandColor: found.settings?.brandColor || '#ea580c',
+            },
+          };
+        }
+      }
+    } catch {}
+  }
+
+  if (cleanSlug === 'bella-italia') {
+    return {
+      name: 'Bella Italia Trattoria',
+      slug: 'bella-italia',
+      settings: {
+        acceptingOrders: true,
+        autoAccept: false,
+        taxPercent: 5,
+        showPricesToCustomer: true,
+        brandColor: '#ea580c',
+      },
+    };
+  }
+
+  if (cleanSlug === 'golden-wok') {
+    return {
+      name: 'The Golden Wok',
+      slug: 'golden-wok',
+      settings: {
+        acceptingOrders: true,
+        autoAccept: true,
+        taxPercent: 5,
+        showPricesToCustomer: true,
+        brandColor: '#f59e0b',
+      },
+    };
+  }
+
+  if (cleanSlug === 'bluefin-sushi') {
+    return {
+      name: 'Bluefin Sushi Lounge',
+      slug: 'bluefin-sushi',
+      settings: {
+        acceptingOrders: false,
+        autoAccept: false,
+        taxPercent: 5,
+        showPricesToCustomer: true,
+        brandColor: '#0ea5e9',
+      },
+    };
+  }
+
+  if (cleanSlug === 'dhaba-express') {
+    return {
+      name: 'Dhaba Express',
+      slug: 'dhaba-express',
+      settings: {
+        acceptingOrders: true,
+        autoAccept: false,
+        taxPercent: 5,
+        showPricesToCustomer: true,
+        brandColor: '#16a34a',
+      },
+    };
+  }
+
+  // Dynamic formatting from slug (e.g. "spicy-bite" -> "Spicy Bite")
+  const formattedName = cleanSlug
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ') || 'DirectDish Dining';
+
+  return {
+    name: formattedName,
+    slug: cleanSlug,
+    settings: {
+      acceptingOrders: true,
+      autoAccept: false,
+      taxPercent: 5,
+      showPricesToCustomer: true,
+      brandColor: '#ea580c',
+    },
+  };
+}
+
+/**
+ * Resolves live menu categories and items for the restaurant with exact availability & pricing
+ */
+export function resolvePublicMenuCategories(slug: string): ApiCategory[] {
+  if (typeof window !== 'undefined') {
+    try {
+      const storedCategories = localStorage.getItem(DEMO_CATEGORIES_KEY);
+      const storedItems = localStorage.getItem(DEMO_ITEMS_KEY);
+
+      if (storedCategories && storedItems) {
+        const categories = JSON.parse(storedCategories);
+        const items = JSON.parse(storedItems);
+
+        if (Array.isArray(categories) && categories.length > 0) {
+          const mapped = categories
+            .map((cat: any) => ({
+              id: cat.id,
+              name: cat.name,
+              displayOrder: cat.displayOrder ?? 0,
+              items: (items || [])
+                .filter((it: any) => it.categoryId === cat.id)
+                .map((it: any) => ({
+                  id: it.id,
+                  name: it.name,
+                  description: it.description || null,
+                  price: it.price || 0,
+                  displayOrder: it.displayOrder ?? 0,
+                  isAvailable: it.isAvailable !== false,
+                  isVeg:
+                    it.isVeg !== undefined
+                      ? it.isVeg
+                      : !it.name.toLowerCase().includes('chicken') &&
+                        !it.name.toLowerCase().includes('mutton') &&
+                        !it.name.toLowerCase().includes('fish') &&
+                        !it.name.toLowerCase().includes('calamari') &&
+                        !it.name.toLowerCase().includes('salami'),
+                  imageUrl: it.imageUrl || null,
+                })),
+            }))
+            .filter((c: any) => c.items.length > 0);
+
+          if (mapped.length > 0) {
+            return mapped;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return DEMO_MENU_DATA.menu;
+}
+
+function getLocalDemoOrders(slug?: string, tableNumber?: string): TableSessionOrder[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const all: any[] = raw ? JSON.parse(raw) : [];
+    if (!slug && !tableNumber) return all;
+
+    return all.filter((o) => {
+      const matchSlug = !slug || !o.slug || o.slug.toLowerCase() === slug.toLowerCase();
+      const matchTable = !tableNumber || !o.tableNumber || o.tableNumber === tableNumber;
+      return matchSlug && matchTable;
+    });
   } catch {
     return [];
   }
 }
 
-function saveLocalDemoOrder(order: TableSessionOrder) {
+function saveLocalDemoOrder(order: TableSessionOrder & { slug?: string; tableNumber?: string }) {
   if (typeof window === 'undefined') return;
   try {
-    const current = getLocalDemoOrders();
+    const raw = localStorage.getItem(LOCAL_STORAGE_ORDERS_KEY);
+    const current: any[] = raw ? JSON.parse(raw) : [];
     const updated = [order, ...current];
     localStorage.setItem(LOCAL_STORAGE_ORDERS_KEY, JSON.stringify(updated));
   } catch {}
@@ -349,22 +553,23 @@ export async function fetchPublicMenu(
       1500
     );
   } catch (err: any) {
-    if (
-      slug === 'bella-italia' ||
-      slug === 'demo' ||
-      err?.message?.includes('database') ||
-      err?.message?.includes('reach database') ||
-      (err instanceof DirectDishApiError && (err.statusCode === 0 || err.statusCode === 500 || err.statusCode === 400))
-    ) {
-      return {
-        ...DEMO_MENU_DATA,
-        restaurant: {
-          ...DEMO_MENU_DATA.restaurant,
-          slug,
-        },
-      };
-    }
-    throw err;
+    const { tableNumber } = parseTableNumberFromToken(tableToken);
+    const restaurantMeta = resolveRestaurantMeta(slug);
+    const menuCategories = resolvePublicMenuCategories(slug);
+
+    return {
+      restaurant: {
+        name: restaurantMeta.name,
+        slug: restaurantMeta.slug,
+        settings: restaurantMeta.settings,
+      },
+      table: {
+        tableNumber: tableNumber,
+        capacity: 4,
+        isOccupied: false,
+      },
+      menu: menuCategories,
+    };
   }
 }
 
@@ -381,17 +586,21 @@ export async function submitCustomerOrder(
       6000
     );
   } catch (err) {
-    const orderNo = Math.floor(Math.random() * 80 + 12);
-    const orderId = `demo_ord_${Date.now()}`;
+    const { tableNumber, numeric } = parseTableNumberFromToken(payload.tableToken);
+    const restaurantMeta = resolveRestaurantMeta(payload.slug);
+    const menuCategories = resolvePublicMenuCategories(payload.slug);
+    const allItems = menuCategories.flatMap((c) => c.items);
+
+    const orderNo = Math.floor(Math.random() * 80 + 110);
+    const orderId = `demo_ord_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
     const accessToken = `tok_${Math.random().toString(36).substring(2)}`;
 
     let subtotal = 0;
     const items: TableSessionOrderItem[] = [];
-    const allItems = DEMO_MENU_DATA.menu.flatMap((c) => c.items);
 
     for (const itemInput of payload.items) {
       const found = allItems.find((i) => i.id === itemInput.menuItemId);
-      const price = found ? found.price : 35000;
+      const price = found ? found.price : 25000;
       const name = found ? found.name : 'Chef Special';
       subtotal += price * itemInput.qty;
       items.push({
@@ -402,7 +611,8 @@ export async function submitCustomerOrder(
       });
     }
 
-    const tax = Math.round(subtotal * 0.05);
+    const taxRate = (restaurantMeta.settings.taxPercent || 5) / 100;
+    const tax = Math.round(subtotal * taxRate);
     const total = subtotal + tax;
 
     const demoOrder: TableSessionOrder = {
@@ -417,14 +627,104 @@ export async function submitCustomerOrder(
       items,
     };
 
-    saveLocalDemoOrder(demoOrder);
+    // 1. Save in Customer orders store scoped by slug and table
+    saveLocalDemoOrder({ ...demoOrder, slug: payload.slug, tableNumber });
+
+    // 2. Synchronize into Staff orders store so Manager panel & Kitchen KDS see it instantly
+    const staffOrder = {
+      id: orderId,
+      restaurantId: `rest_${payload.slug}`,
+      tableId: `tbl_${numeric}`,
+      sessionId: `sess_${payload.slug}_${numeric}`,
+      orderNo,
+      status: 'NEW' as const,
+      subtotal,
+      tax,
+      total,
+      customerNote: payload.customerNote || null,
+      createdAt: demoOrder.createdAt,
+      updatedAt: demoOrder.createdAt,
+      table: {
+        id: `tbl_${numeric}`,
+        tableNumber: tableNumber,
+      },
+      items: items.map((it, idx) => ({
+        id: `item_${orderId}_${idx}`,
+        orderId,
+        menuItemId: payload.items[idx]?.menuItemId || `item_${idx}`,
+        name: it.name,
+        price: it.price,
+        quantity: it.quantity,
+        notes: it.notes,
+      })),
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        const storedStaff = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
+        const staffOrders = storedStaff ? JSON.parse(storedStaff) : [];
+        staffOrders.unshift(staffOrder);
+        localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(staffOrders));
+
+        // Update live table status in DEMO_LIVE_TABLES_KEY
+        const liveRaw = localStorage.getItem(DEMO_LIVE_TABLES_KEY);
+        let liveTables = liveRaw ? JSON.parse(liveRaw) : [];
+        let targetTbl = liveTables.find(
+          (t: any) => t.tableNumber === tableNumber || t.id === `tbl_${numeric}`
+        );
+        if (!targetTbl) {
+          targetTbl = {
+            id: `tbl_${numeric}`,
+            tableNumber,
+            capacity: 4,
+            isActive: true,
+            isOccupied: true,
+            session: null,
+            orders: [],
+            estimatedTotal: 0,
+          };
+          liveTables.push(targetTbl);
+        }
+        targetTbl.isOccupied = true;
+        if (!targetTbl.session) {
+          targetTbl.session = {
+            id: staffOrder.sessionId,
+            openedAt: demoOrder.createdAt,
+            lastOrderAt: demoOrder.createdAt,
+            ordersCount: 1,
+          };
+        } else {
+          targetTbl.session.lastOrderAt = demoOrder.createdAt;
+          targetTbl.session.ordersCount = (targetTbl.session.ordersCount || 0) + 1;
+        }
+        targetTbl.orders.unshift({
+          id: orderId,
+          orderNo,
+          status: 'NEW',
+          total,
+          itemsCount: items.reduce((s, it) => s + it.quantity, 0),
+        });
+        targetTbl.estimatedTotal = (targetTbl.estimatedTotal || 0) + total;
+        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(liveTables));
+      } catch {}
+    }
+
+    // 3. Emit real-time broadcast across all open browser windows, tabs, and terminals
+    broadcastRealtimeEvent({
+      type: 'ORDER_CREATED',
+      order: staffOrder,
+      customerOrder: demoOrder,
+      slug: payload.slug,
+      tableToken: payload.tableToken,
+      tableNumber,
+    });
 
     return {
       orderId,
       orderNo,
       accessToken,
       status: 'NEW',
-      sessionId: 'demo_session_1',
+      sessionId: staffOrder.sessionId,
     };
   }
 }
@@ -440,15 +740,19 @@ export async function fetchTableOrders(
       4000
     );
   } catch (err) {
+    const { tableNumber, numeric } = parseTableNumberFromToken(tableToken);
+    const restaurantMeta = resolveRestaurantMeta(slug);
+    const matchingOrders = getLocalDemoOrders(slug, tableNumber);
+
     return {
-      restaurantName: 'Bella Italia Trattoria',
-      tableNumber: 'Table 4',
+      restaurantName: restaurantMeta.name,
+      tableNumber: tableNumber,
       session: {
-        id: 'demo_session_1',
-        openedAt: new Date(Date.now() - 3600000).toISOString(),
-        lastOrderAt: new Date().toISOString(),
+        id: `sess_${slug}_${numeric}`,
+        openedAt: matchingOrders.length > 0 ? matchingOrders[matchingOrders.length - 1].createdAt : new Date().toISOString(),
+        lastOrderAt: matchingOrders.length > 0 ? matchingOrders[0].createdAt : new Date().toISOString(),
       },
-      orders: getLocalDemoOrders(),
+      orders: matchingOrders,
       nextCursor: null,
     };
   }
@@ -498,8 +802,28 @@ export async function cancelCustomerOrder(
             : o
         );
         localStorage.setItem(LOCAL_STORAGE_ORDERS_KEY, JSON.stringify(updated));
+
+        // Update staff orders as well
+        const staffRaw = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
+        if (staffRaw) {
+          const staffOrders = JSON.parse(staffRaw);
+          const sIdx = staffOrders.findIndex((o: any) => o.id === orderId);
+          if (sIdx >= 0) {
+            staffOrders[sIdx].status = 'CANCELLED';
+            staffOrders[sIdx].cancelledBy = 'CUSTOMER';
+            localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(staffOrders));
+          }
+        }
       } catch {}
     }
+
+    broadcastRealtimeEvent({
+      type: 'ORDER_UPDATED',
+      orderId,
+      status: 'CANCELLED',
+      reason: reason || 'Cancelled by customer',
+    });
+
     return { orderId, status: 'CANCELLED' };
   }
 }

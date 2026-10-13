@@ -33,6 +33,7 @@ import {
   updateStaffOrderStatus,
 } from '@/lib/staff-api';
 import { getStaffSocket, disconnectStaffSocket } from '@/lib/staff-socket';
+import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { Money } from '@/components/ui-kit/Money';
 import { EmptyState } from '@/components/ui-kit/EmptyState';
 import { ErrorState } from '@/components/ui-kit/ErrorState';
@@ -358,6 +359,21 @@ export default function DashboardTablesPage() {
       socket.off('session.updated', onSessionUpdate);
     };
   }, [token, queryClient]);
+
+  // Universal cross-terminal realtime sync for Floor Tables
+  useEffect(() => {
+    const unsub = subscribeRealtimeEvent((event) => {
+      if (
+        event.type === 'ORDER_CREATED' ||
+        event.type === 'ORDER_UPDATED' ||
+        event.type === 'SESSION_CLOSED'
+      ) {
+        queryClient.invalidateQueries({ queryKey: ['live-tables'] });
+      }
+    });
+
+    return () => unsub();
+  }, [queryClient]);
 
   // ── Keep selected table in sync with live data ──
   useEffect(() => {

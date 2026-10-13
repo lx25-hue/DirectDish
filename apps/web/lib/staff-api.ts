@@ -1,4 +1,5 @@
 import { API_BASE_URL } from './api';
+import { broadcastRealtimeEvent } from './realtime-channel';
 
 export interface StaffOrderItem {
   id: string;
@@ -559,8 +560,32 @@ export function updateDemoStaffOrderStatus(
       if (liveUpdated) {
         localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
       }
+
+      // Sync customer-facing order store (directdish_demo_orders) so diner screens update
+      const custRaw = localStorage.getItem('directdish_demo_orders');
+      if (custRaw) {
+        const custOrders = JSON.parse(custRaw);
+        const cIdx = custOrders.findIndex((o: any) => o.id === orderId || o.orderNo === targetOrder.orderNo);
+        if (cIdx >= 0) {
+          custOrders[cIdx].status = newStatus;
+          if (reason) custOrders[cIdx].rejectReason = reason;
+          custOrders[cIdx].updatedAt = now;
+          localStorage.setItem('directdish_demo_orders', JSON.stringify(custOrders));
+        }
+      }
     } catch {}
   }
+
+  // Real-time broadcast to diner screens, kitchen KDS, and tables map
+  broadcastRealtimeEvent({
+    type: 'ORDER_UPDATED',
+    order: targetOrder,
+    orderId,
+    status: newStatus,
+    reason: reason || null,
+    tableNumber: targetOrder.table?.tableNumber,
+  });
+
   return targetOrder;
 }
 
@@ -818,6 +843,12 @@ export async function closeTableSession(
           if (ordersChanged) {
             localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
           }
+
+          broadcastRealtimeEvent({
+            type: 'SESSION_CLOSED',
+            sessionId,
+            tableNumber: targetTable?.tableNumber,
+          });
         } catch {}
       }
       return { id: sessionId, status: 'CLOSED' };
@@ -1158,7 +1189,7 @@ export async function fetchMenuItems(token: string): Promise<StaffMenuItem[]> {
   }
 }
 
-export async function createMenuItem(
+export function createMenuItem(
   token: string,
   item: {
     categoryId: string;
@@ -1172,10 +1203,11 @@ export async function createMenuItem(
   }
 ): Promise<StaffMenuItem> {
   try {
-    return await staffFetch<StaffMenuItem>(token, '/menu/items', {
+    const res = staffFetch<StaffMenuItem>(token, '/menu/items', {
       method: 'POST',
       body: JSON.stringify(item),
     });
+    return res;
   } catch (err) {
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems();
@@ -1191,7 +1223,8 @@ export async function createMenuItem(
       };
       items.push(newItem);
       saveDemoItems(items);
-      return newItem;
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: newItem });
+      return Promise.resolve(newItem);
     }
     throw err;
   }
@@ -1223,6 +1256,7 @@ export async function updateMenuItem(
       if (idx >= 0) {
         items[idx] = { ...items[idx], ...item };
         saveDemoItems(items);
+        broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: items[idx] });
         return items[idx];
       }
       throw new Error('Item not found');
@@ -1240,6 +1274,7 @@ export async function deleteMenuItem(token: string, id: string): Promise<{ succe
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems().filter(i => i.id !== id);
       saveDemoItems(items);
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: { id, deleted: true } });
       return { success: true };
     }
     throw err;
@@ -1261,6 +1296,7 @@ export async function toggleMenuItemAvailability(
       if (idx >= 0) {
         items[idx] = { ...items[idx], isAvailable: !items[idx].isAvailable };
         saveDemoItems(items);
+        broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: items[idx] });
         return items[idx];
       }
       throw new Error('Item not found');

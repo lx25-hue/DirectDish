@@ -42,6 +42,7 @@ import {
   toggleMenuItemAvailability,
 } from '@/lib/staff-api';
 import { getStaffSocket, disconnectStaffSocket } from '@/lib/staff-socket';
+import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { soundManager, isSoundEnabled, setSoundEnabled } from '@/lib/sound';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -335,6 +336,38 @@ function KitchenDisplayContent() {
       disconnectStaffSocket();
     };
   }, [token, soundMuted]);
+
+  // Universal cross-terminal realtime sync for Kitchen KDS
+  useEffect(() => {
+    const unsub = subscribeRealtimeEvent((event) => {
+      if (event.type === 'ORDER_CREATED' && event.order) {
+        setOrders((prev) => {
+          if (prev.some((o) => o.id === event.order.id)) return prev;
+          return [...prev, event.order];
+        });
+
+        if (!soundMuted) {
+          soundManager.playKitchenChime();
+        }
+        toast.info(`🔔 New order #${event.order.orderNo || ''} for ${event.order.table?.tableNumber || 'Table'}`);
+      } else if (event.type === 'ORDER_UPDATED' && event.order) {
+        setOrders((prev) => {
+          if (['SERVED', 'REJECTED', 'CANCELLED'].includes(event.order.status)) {
+            return prev.filter((o) => o.id !== event.order.id);
+          }
+          const idx = prev.findIndex((o) => o.id === event.order.id);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = event.order;
+            return next;
+          }
+          return prev;
+        });
+      }
+    });
+
+    return () => unsub();
+  }, [soundMuted]);
 
   // ── 7. Advance Status: Start Prep (ACCEPTED/NEW -> PREPARING) → Ready (PREPARING -> READY) ──
   const handleAdvanceStatus = async (order: StaffOrder) => {

@@ -47,6 +47,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui-kit/StatusBadge';
 import { getCustomerSocket, disconnectCustomerSocket } from '@/lib/socket';
+import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { getTranslations, SupportedLocale } from '@/lib/i18n';
 import { toast } from 'sonner';
 
@@ -253,6 +254,41 @@ export default function CustomerMenuPage() {
       setIsLiveConnected(false);
     };
   }, [sessionId, token, slug]);
+
+  // Universal cross-tab/device realtime synchronization
+  useEffect(() => {
+    const unsub = subscribeRealtimeEvent((event) => {
+      if (event.type === 'ORDER_UPDATED' && event.orderId) {
+        setSessionOrders((prev) => {
+          const idx = prev.findIndex((o) => o.id === event.orderId || o.orderNo === event.order?.orderNo);
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = {
+              ...updated[idx],
+              status: (event.status || updated[idx].status) as any,
+              rejectReason: event.reason !== undefined ? event.reason : updated[idx].rejectReason,
+            };
+            return updated;
+          }
+          return prev;
+        });
+        if (event.status) {
+          toast.info(`Order #${event.order?.orderNo || ''} is now ${event.status}`);
+        }
+      } else if (event.type === 'ORDER_CREATED' && event.customerOrder) {
+        if (!event.slug || event.slug === slug) {
+          setSessionOrders((prev) => {
+            if (prev.some((o) => o.id === event.customerOrder.id)) return prev;
+            return [event.customerOrder, ...prev];
+          });
+        }
+      } else if (event.type === 'MENU_UPDATED') {
+        loadMenu();
+      }
+    });
+
+    return () => unsub();
+  }, [slug]);
 
   // 4. ScrollSpy: Highlight active category on scroll
   useEffect(() => {

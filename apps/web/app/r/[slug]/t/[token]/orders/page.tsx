@@ -32,6 +32,7 @@ import {
   PublicMenuResponse,
 } from '@/lib/api';
 import { getCustomerSocket, disconnectCustomerSocket } from '@/lib/socket';
+import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { RestaurantThemeProvider } from '@/components/RestaurantThemeProvider';
 import { Money } from '@/components/ui-kit/Money';
 import { EmptyState } from '@/components/ui-kit/EmptyState';
@@ -354,6 +355,48 @@ export default function TableOrdersPage() {
       setIsLiveConnected(false);
     };
   }, [sessionId, token, slug]);
+
+  // Universal cross-terminal realtime sync (Accept / Prep / Ready / Served / Reject)
+  useEffect(() => {
+    const unsub = subscribeRealtimeEvent((event) => {
+      if (event.type === 'ORDER_UPDATED' && event.orderId) {
+        setOrders((prev) => {
+          const idx = prev.findIndex((o) => o.id === event.orderId || o.orderNo === event.order?.orderNo);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = {
+              ...next[idx],
+              status: (event.status || next[idx].status) as any,
+              rejectReason: event.reason !== undefined ? event.reason : next[idx].rejectReason,
+            };
+            return next;
+          }
+          return prev;
+        });
+
+        if (event.status === 'ACCEPTED') {
+          toast.info('Order Confirmed! Kitchen scheduled preparation.');
+        } else if (event.status === 'PREPARING') {
+          toast.info('Chef is now cooking your dishes!');
+        } else if (event.status === 'READY') {
+          toast.success('Food is ready! Heading to your table now.');
+        } else if (event.status === 'SERVED') {
+          toast.success('Order served. Enjoy your meal!');
+        } else if (event.status === 'REJECTED') {
+          toast.error(`Order declined: ${event.reason || 'Item unavailable'}`);
+        }
+      } else if (event.type === 'ORDER_CREATED' && event.customerOrder) {
+        if (!event.slug || event.slug === slug) {
+          setOrders((prev) => {
+            if (prev.some((o) => o.id === event.customerOrder.id)) return prev;
+            return [event.customerOrder, ...prev];
+          });
+        }
+      }
+    });
+
+    return () => unsub();
+  }, [slug]);
 
   // 5. Handle Cancel Order
   const confirmCancelOrder = async () => {

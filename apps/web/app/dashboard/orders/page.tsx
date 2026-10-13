@@ -34,6 +34,7 @@ import {
   updateStaffOrderStatus,
 } from '@/lib/staff-api';
 import { getStaffSocket, disconnectStaffSocket } from '@/lib/staff-socket';
+import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { soundManager, isSoundEnabled, setSoundEnabled } from '@/lib/sound';
 import { KitchenTicketPrint, triggerOrderPrint } from '@/components/KitchenTicketPrint';
 import { Money } from '@/components/ui-kit/Money';
@@ -208,6 +209,37 @@ export default function DashboardOrdersPage() {
       disconnectStaffSocket();
     };
   }, [token, timeFilter, wasDisconnected, isAutoPrintEnabled, queryClient]);
+
+  // Universal cross-tab/device realtime event synchronization
+  useEffect(() => {
+    const unsub = subscribeRealtimeEvent((event) => {
+      if (event.type === 'ORDER_CREATED' && event.order) {
+        queryClient.setQueryData<StaffOrder[]>(['staff-orders', timeFilter], (prev = []) => {
+          if (prev.some((o) => o.id === event.order.id)) return prev;
+          return [event.order, ...prev];
+        });
+        if (!soundMuted) {
+          soundManager.playOrderChime();
+        }
+        toast.info(`🔔 New order #${event.order.orderNo || ''} from ${event.order.table?.tableNumber || 'Table'}`);
+        if (isAutoPrintEnabled) {
+          triggerOrderPrint(event.order, setPrintingOrder);
+        }
+      } else if (event.type === 'ORDER_UPDATED' && event.order) {
+        queryClient.setQueryData<StaffOrder[]>(['staff-orders', timeFilter], (prev = []) => {
+          const idx = prev.findIndex((o) => o.id === event.order.id);
+          if (idx >= 0) {
+            const next = [...prev];
+            next[idx] = event.order;
+            return next;
+          }
+          return [event.order, ...prev];
+        });
+      }
+    });
+
+    return () => unsub();
+  }, [timeFilter, soundMuted, isAutoPrintEnabled, queryClient]);
 
   // 3. Audio repeating alerts & Browser Tab Title sync
   const newOrdersCount = useMemo(() => {

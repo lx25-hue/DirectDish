@@ -1916,7 +1916,7 @@ function SuperAdminConsoleContent() {
                 {/* Download QR Sheet Button */}
                 <div className="pt-2">
                   <Button
-                    onClick={() => handleDownloadQrSheet(createdRestaurantResult.slug, wizardForm.tableCount)}
+                    onClick={() => handleDownloadQrSheet(createdRestaurantResult.slug, wizardForm.tableCount, wizardForm.name)}
                     className="w-full h-12 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs gap-2 shadow-lg shadow-orange-600/30"
                   >
                     <Printer className="w-4 h-4" />
