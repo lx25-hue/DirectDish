@@ -107,7 +107,7 @@ export default function OrderHistoryDisplayPage() {
         const tableMatch = (order.table?.tableNumber || '').toLowerCase().includes(q);
         const nameMatch = (order.customerName || '').toLowerCase().includes(q);
         const phoneMatch = (order.customerPhone || '').toLowerCase().includes(q);
-        const itemMatch = order.items.some((it) => it.name.toLowerCase().includes(q));
+        const itemMatch = (order.items || []).some((it) => (it.name || '').toLowerCase().includes(q));
 
         if (!codeMatch && !tableMatch && !nameMatch && !phoneMatch && !itemMatch) {
           return false;
@@ -123,7 +123,7 @@ export default function OrderHistoryDisplayPage() {
     const servedOrders = allOrders.filter((o) => o.status === 'SERVED');
     const totalRevenue = servedOrders.reduce((sum, o) => sum + (o.total || 0), 0);
     const totalDishes = servedOrders.reduce(
-      (sum, o) => sum + o.items.reduce((s, it) => s + it.quantity, 0),
+      (sum, o) => sum + (o.items || []).reduce((s, it) => s + (it.quantity || 1), 0),
       0
     );
     const avgTicket = servedOrders.length > 0 ? Math.round(totalRevenue / servedOrders.length) : 0;
@@ -435,7 +435,7 @@ export default function OrderHistoryDisplayPage() {
                         Dishes Ordered
                       </div>
                       <div className="divide-y divide-border/50 max-h-48 overflow-y-auto pr-1">
-                        {order.items.map((item, idx) => (
+                        {(order.items || []).map((item, idx) => (
                           <div
                             key={item.id || idx}
                             className="flex items-center justify-between py-1.5 text-xs"

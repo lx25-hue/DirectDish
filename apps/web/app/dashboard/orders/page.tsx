@@ -200,10 +200,16 @@ export default function DashboardOrdersPage() {
         const index = prev.findIndex((o) => o.id === updatedOrder.id);
         if (index >= 0) {
           const next = [...prev];
-          next[index] = updatedOrder;
+          next[index] = {
+            ...next[index],
+            ...updatedOrder,
+            status: updatedOrder.status || next[index].status,
+            items: updatedOrder.items && updatedOrder.items.length > 0 ? updatedOrder.items : next[index].items || [],
+            table: updatedOrder.table?.tableNumber ? updatedOrder.table : next[index].table || { id: next[index].tableId, tableNumber: 'Table' },
+          };
           return next;
         }
-        return [updatedOrder, ...prev];
+        return prev;
       });
     });
 
@@ -227,15 +233,24 @@ export default function DashboardOrdersPage() {
         if (isAutoPrintEnabled) {
           triggerOrderPrint(event.order, setPrintingOrder);
         }
-      } else if (event.type === 'ORDER_UPDATED' && event.order) {
+      } else if (event.type === 'ORDER_UPDATED' && (event.orderId || event.order?.id)) {
+        const targetId = event.orderId || event.order?.id;
         queryClient.setQueryData<StaffOrder[]>(['staff-orders', timeFilter], (prev = []) => {
-          const idx = prev.findIndex((o) => o.id === event.order.id);
+          const idx = prev.findIndex((o) => o.id === targetId || (event.order && o.orderNo === event.order.orderNo));
           if (idx >= 0) {
             const next = [...prev];
-            next[idx] = event.order;
+            const incoming = event.order || {};
+            next[idx] = {
+              ...next[idx],
+              ...incoming,
+              status: (event.status || incoming.status || next[idx].status) as any,
+              rejectReason: event.reason !== undefined ? event.reason : incoming.rejectReason || next[idx].rejectReason,
+              items: incoming.items && incoming.items.length > 0 ? incoming.items : next[idx].items || [],
+              table: incoming.table?.tableNumber ? incoming.table : next[idx].table || { id: next[idx].tableId, tableNumber: 'Table' },
+            };
             return next;
           }
-          return [event.order, ...prev];
+          return prev;
         });
       }
     });
@@ -353,8 +368,8 @@ export default function DashboardOrdersPage() {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const tableMatch = (order.table?.tableNumber || '').toLowerCase().includes(q);
-        const orderNoMatch = String(order.orderNo).includes(q);
-        const itemMatch = order.items.some((it) => it.name.toLowerCase().includes(q));
+        const orderNoMatch = String(order.orderNo || '').includes(q);
+        const itemMatch = (order.items || []).some((it) => (it.name || '').toLowerCase().includes(q));
         const nameMatch = (order.customerName || '').toLowerCase().includes(q);
         const phoneMatch = (order.customerPhone || '').toLowerCase().includes(q);
         if (!tableMatch && !orderNoMatch && !itemMatch && !nameMatch && !phoneMatch) return false;
@@ -928,7 +943,7 @@ function OrderCard({ order, onTransition, onReject, onPrint }: OrderCardProps) {
 
       {/* Items List */}
       <div className="bg-muted/40 rounded-xl p-3 border border-border/70 space-y-2 text-xs">
-        {order.items.map((it) => (
+        {(order.items || []).map((it) => (
           <div key={it.id} className="space-y-1">
             <div className="flex justify-between items-start">
               <div>

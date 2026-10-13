@@ -86,7 +86,7 @@ export function KitchenTicketPrint({
           </tr>
         </thead>
         <tbody>
-          {order.items.map((item, idx) => (
+          {(order.items || []).map((item, idx) => (
             <tr key={idx} style={{ borderBottom: '1px dotted #ccc', verticalAlign: 'top' }}>
               <td style={{ padding: '4px 0', fontSize: '15px', fontWeight: 'bold' }}>
                 {item.quantity}×
