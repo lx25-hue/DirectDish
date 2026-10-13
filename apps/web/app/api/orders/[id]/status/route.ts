@@ -11,12 +11,17 @@ export async function PATCH(
   try {
     const { id } = params;
     const body = await req.json();
-    const { status, reason } = body;
+    const { status, reason, isPaid, clearTable } = body;
 
-    const updated = await dbUpdateOrderStatus(id, status, reason);
+    let updated = await dbUpdateOrderStatus(id, status, reason);
 
-    // If order was rejected, cancelled, or finished/cleared, release table if applicable
-    if (updated && ['REJECTED', 'CANCELLED'].includes(status) && updated.table_id) {
+    if (isPaid !== undefined) {
+      const paidRes = await dbMarkOrderPaid(id, !!isPaid);
+      if (paidRes) updated = paidRes;
+    }
+
+    // If order was rejected, cancelled, marked paid with clearTable, or cleared, release table if applicable
+    if (updated && (['REJECTED', 'CANCELLED'].includes(status) || clearTable || isPaid) && updated.table_id) {
       await dbSetTableOccupied(updated.table_id, false);
     }
 
@@ -49,6 +54,8 @@ export async function PATCH(
             customerPhone: parsedItems.customerPhone || itemList[0]?.customerPhone || null,
             customerNote: updated.customer_note || null,
             rejectReason: updated.status === 'REJECTED' ? updated.customer_note || null : null,
+            isPaid: parsedItems.isPaid === true || parsedItems.paid === true,
+            paidAt: parsedItems.paidAt || null,
             createdAt: updated.created_at || new Date().toISOString(),
             updatedAt: updated.updated_at || new Date().toISOString(),
             table: {

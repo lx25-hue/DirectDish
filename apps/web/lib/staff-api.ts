@@ -36,6 +36,8 @@ export interface StaffOrder {
   customerNote?: string | null;
   rejectReason?: string | null;
   cancelledBy?: string | null;
+  isPaid?: boolean;
+  paidAt?: string | null;
   createdAt: string;
   updatedAt: string;
   table?: {
@@ -54,6 +56,7 @@ export interface LiveTableOrder {
   itemsCount: number;
   customerName?: string | null;
   customerPhone?: string | null;
+  isPaid?: boolean;
 }
 
 export interface LiveTableData {
@@ -859,96 +862,17 @@ export function getDemoLiveTables(restaurantId?: string): LiveTableData[] {
   storedLive = storedLive.filter((t) => validTableIds.has(t.id));
 
   if (storedLive.length === 0) {
-    const now = Date.now();
-    // Default initial live state across the 5 tables
-    storedLive = [
-      {
-        id: 'tbl_1',
-        tableNumber: 'Table 1',
-        capacity: 4,
-        isActive: true,
-        isOccupied: true,
-        session: {
-          id: 'sess_1',
-          openedAt: new Date(now - 48 * 60 * 1000).toISOString(),
-          lastOrderAt: new Date(now - 14 * 60 * 1000).toISOString(),
-          ordersCount: 1,
-        },
-        orders: [
-          { id: 'demo_ord_104', orderNo: 104, status: 'ACCEPTED', total: 78750, itemsCount: 2 },
-        ],
-        estimatedTotal: 78750,
-      },
-      {
-        id: 'tbl_2',
-        tableNumber: 'Table 2',
-        capacity: 2,
-        isActive: true,
-        isOccupied: true,
-        session: {
-          id: 'sess_2',
-          openedAt: new Date(now - 25 * 60 * 1000).toISOString(),
-          lastOrderAt: new Date(now - 6 * 60 * 1000).toISOString(),
-          ordersCount: 1,
-        },
-        orders: [
-          { id: 'demo_ord_102', orderNo: 102, status: 'NEW', total: 54600, itemsCount: 1 },
-        ],
-        estimatedTotal: 54600,
-      },
-      {
-        id: 'tbl_3',
-        tableNumber: 'Table 3',
-        capacity: 6,
-        isActive: true,
-        isOccupied: true,
-        session: {
-          id: 'sess_3',
-          openedAt: new Date(now - 35 * 60 * 1000).toISOString(),
-          lastOrderAt: new Date(now - 11 * 60 * 1000).toISOString(),
-          ordersCount: 2,
-        },
-        orders: [
-          { id: 'demo_ord_103', orderNo: 103, status: 'NEW', total: 71400, itemsCount: 1 },
-          { id: 'demo_ord_105', orderNo: 105, status: 'PREPARING', total: 96600, itemsCount: 1 },
-        ],
-        estimatedTotal: 168000,
-      },
-      {
-        id: 'tbl_4',
-        tableNumber: 'Table 4',
-        capacity: 4,
-        isActive: true,
-        isOccupied: true,
-        session: {
-          id: 'sess_4',
-          openedAt: new Date(now - 55 * 60 * 1000).toISOString(),
-          lastOrderAt: new Date(now - 2 * 60 * 1000).toISOString(),
-          ordersCount: 1,
-        },
-        orders: [
-          { id: 'demo_ord_101', orderNo: 101, status: 'SERVED', total: 91350, itemsCount: 2 },
-        ],
-        estimatedTotal: 91350,
-      },
-      {
-        id: 'tbl_5',
-        tableNumber: 'Table 5',
-        capacity: 4,
-        isActive: true,
-        isOccupied: true,
-        session: {
-          id: 'sess_5',
-          openedAt: new Date(now - 60 * 60 * 1000).toISOString(),
-          lastOrderAt: new Date(now - 28 * 60 * 1000).toISOString(),
-          ordersCount: 1,
-        },
-        orders: [
-          { id: 'demo_ord_106', orderNo: 106, status: 'READY', total: 44100, itemsCount: 1 },
-        ],
-        estimatedTotal: 44100,
-      },
-    ];
+    // Default initial live state across configured tables: 100% Free / Blank
+    storedLive = staffTables.map((st) => ({
+      id: st.id,
+      tableNumber: st.tableNumber,
+      capacity: st.capacity,
+      isActive: st.isActive,
+      isOccupied: false,
+      session: null,
+      orders: [],
+      estimatedTotal: 0,
+    }));
   }
 
   // Ensure full alignment with configured staff tables
@@ -986,9 +910,16 @@ export function getDemoLiveTables(restaurantId?: string): LiveTableData[] {
 
 export async function fetchLiveTables(token: string): Promise<LiveTableData[]> {
   try {
-    return await staffFetch<LiveTableData[]>(token, '/tables/live');
+    const targetId = getActiveRestaurantId();
+    const query = targetId ? `?restaurantId=${encodeURIComponent(targetId)}` : '';
+    return await staffFetch<LiveTableData[]>(token, `/tables/live${query}`);
   } catch (err) {
-    if (token?.startsWith('demo_') || String(err).includes('database') || String(err).includes('fetch') || String(err).includes('Failed to fetch')) {
+    if (
+      token?.startsWith('demo_') ||
+      String(err).includes('database') ||
+      String(err).includes('fetch') ||
+      String(err).includes('Failed to fetch')
+    ) {
       return getDemoLiveTables();
     }
     throw err;
@@ -997,9 +928,17 @@ export async function fetchLiveTables(token: string): Promise<LiveTableData[]> {
 
 export async function closeTableSession(
   token: string,
-  sessionId: string
+  sessionId: string,
+  tableId?: string
 ): Promise<{ id: string; status: string }> {
   try {
+    if (tableId) {
+      const targetId = getActiveRestaurantId();
+      await staffFetch(token, `/tables/${tableId}/clear`, {
+        method: 'POST',
+        body: JSON.stringify({ restaurantId: targetId, markPaid: true }),
+      }).catch(() => {});
+    }
     return await staffFetch<{ id: string; status: string }>(token, `/sessions/${sessionId}/close`, {
       method: 'POST',
     });
@@ -1010,7 +949,7 @@ export async function closeTableSession(
           const targetId = getActiveRestaurantId();
           const isDefault = isDefaultDemoRestaurant(targetId);
           const live = getDemoLiveTables(targetId);
-          const targetTable = live.find((t) => t.session?.id === sessionId);
+          const targetTable = live.find((t) => t.session?.id === sessionId || (tableId && t.id === tableId));
           if (targetTable) {
             targetTable.isOccupied = false;
             targetTable.session = null;
@@ -1032,12 +971,17 @@ export async function closeTableSession(
             }
           }
 
-          // Mark any corresponding demo orders as SERVED / Settled
+          // Mark any corresponding demo orders as SERVED / Paid
           const orders = getDemoStaffOrders(targetId);
           let ordersChanged = false;
           for (const ord of orders) {
-            if (ord.sessionId === sessionId && ord.status !== 'SERVED') {
+            if (
+              ord.sessionId === sessionId ||
+              (targetTable && (ord.tableId === targetTable.id || ord.table?.tableNumber === targetTable.tableNumber))
+            ) {
               ord.status = 'SERVED';
+              ord.isPaid = true;
+              ord.paidAt = new Date().toISOString();
               ordersChanged = true;
             }
           }
@@ -1063,6 +1007,10 @@ export async function closeTableSession(
             sessionId,
             tableNumber: targetTable?.tableNumber,
           });
+          broadcastRealtimeEvent({
+            type: 'TABLE_BLANKED',
+            tableId: targetTable?.id,
+          });
         } catch {}
       }
       return { id: sessionId, status: 'CLOSED' };
@@ -1075,6 +1023,14 @@ export async function clearLiveTable(
   token: string,
   tableId: string
 ): Promise<void> {
+  try {
+    const targetId = getActiveRestaurantId();
+    await staffFetch(token, `/tables/${tableId}/clear`, {
+      method: 'POST',
+      body: JSON.stringify({ restaurantId: targetId, markPaid: true }),
+    }).catch(() => {});
+  } catch {}
+
   if (typeof window !== 'undefined') {
     try {
       const targetId = getActiveRestaurantId();
@@ -1100,7 +1056,95 @@ export async function clearLiveTable(
         } else {
           localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
         }
+
+        broadcastRealtimeEvent({
+          type: 'TABLE_BLANKED',
+          tableId,
+        });
       }
+    } catch {}
+  }
+}
+
+export async function markStaffOrderPaid(
+  token: string,
+  orderId: string,
+  tableId?: string,
+  isPaid: boolean = true
+): Promise<void> {
+  // 1. Try server PATCH
+  try {
+    await staffFetch(token, `/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isPaid, clearTable: isPaid }),
+    });
+  } catch (e) {}
+
+  if (tableId && isPaid) {
+    try {
+      const targetId = getActiveRestaurantId();
+      await staffFetch(token, `/tables/${tableId}/clear`, {
+        method: 'POST',
+        body: JSON.stringify({ restaurantId: targetId, markPaid: true }),
+      });
+    } catch (e) {}
+  }
+
+  // 2. Synchronize local demo state
+  if (typeof window !== 'undefined') {
+    try {
+      const targetId = getActiveRestaurantId();
+      const isDefault = isDefaultDemoRestaurant(targetId);
+
+      // Mark order paid in staff orders storage
+      const orders = getDemoStaffOrders(targetId);
+      const targetOrder = orders.find((o) => o.id === orderId);
+      if (targetOrder) {
+        targetOrder.isPaid = isPaid;
+        targetOrder.paidAt = isPaid ? new Date().toISOString() : null;
+        if (!isDefault) {
+          localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${targetId}`, JSON.stringify(orders));
+        } else {
+          localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+        }
+      }
+
+      // If marked paid, immediately clear the table
+      const effectiveTableId = tableId || targetOrder?.tableId || targetOrder?.table?.id;
+      if (effectiveTableId && isPaid) {
+        const live = getDemoLiveTables(targetId);
+        const targetTable = live.find(
+          (t) =>
+            t.id === effectiveTableId ||
+            (targetOrder?.table?.tableNumber && t.tableNumber === targetOrder.table.tableNumber)
+        );
+        if (targetTable) {
+          targetTable.isOccupied = false;
+          targetTable.session = null;
+          targetTable.orders = [];
+          targetTable.estimatedTotal = 0;
+          if (!isDefault) {
+            localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(live));
+          } else {
+            localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+          }
+        }
+      }
+
+      broadcastRealtimeEvent({
+        type: 'ORDER_PAID',
+        orderId,
+        tableId: effectiveTableId,
+        isPaid,
+      });
+      broadcastRealtimeEvent({
+        type: 'TABLE_BLANKED',
+        tableId: effectiveTableId,
+      });
+      broadcastRealtimeEvent({
+        type: 'ORDER_UPDATED',
+        order: { id: orderId, isPaid },
+      });
     } catch {}
   }
 }

@@ -10,6 +10,11 @@ interface MoneyProps {
    * Or direct amount in Rupees
    */
   rupees?: number;
+  /**
+   * Alias for paise (common across dashboard pages)
+   */
+  amount?: number;
+  value?: number;
   showDecimals?: boolean;
   className?: string;
   currencySymbol?: string;
@@ -53,12 +58,23 @@ export function formatIndianCurrency(
 export function Money({
   paise,
   rupees,
+  amount,
+  value,
   showDecimals = false,
   className,
   currencySymbol = '₹',
 }: MoneyProps) {
-  const actualRupees =
-    rupees !== undefined ? rupees : paise !== undefined ? paise / 100 : 0;
+  let actualRupees = 0;
+  if (rupees !== undefined) {
+    actualRupees = rupees;
+  } else if (paise !== undefined) {
+    actualRupees = paise / 100;
+  } else if (amount !== undefined) {
+    actualRupees = amount / 100;
+  } else if (value !== undefined) {
+    actualRupees = value / 100;
+  }
+
   const formatted = formatIndianCurrency(actualRupees, showDecimals);
 
   return (

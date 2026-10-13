@@ -688,3 +688,45 @@ export async function dbUpdateOrderStatus(
     return null;
   }
 }
+
+export async function dbMarkOrderPaid(
+  orderId: string,
+  isPaid: boolean = true
+): Promise<DbOrder | null> {
+  try {
+    const resGet = await fetch(
+      `${SUPABASE_URL}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`,
+      { headers: getHeaders(), cache: 'no-store' }
+    );
+    if (!resGet.ok) return null;
+    const orders: DbOrder[] = await resGet.json();
+    const existing = orders[0];
+    if (!existing) return null;
+
+    let itemsObj = existing.items || {};
+    if (Array.isArray(itemsObj)) {
+      itemsObj = { itemList: itemsObj };
+    }
+    itemsObj.isPaid = isPaid;
+    itemsObj.paidAt = isPaid ? new Date().toISOString() : null;
+
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`,
+      {
+        method: 'PATCH',
+        headers: getHeaders(true),
+        body: JSON.stringify({
+          items: itemsObj,
+          updated_at: new Date().toISOString(),
+        }),
+      }
+    );
+    if (!res.ok) return null;
+    const updated: DbOrder[] = await res.json();
+    return updated[0] || null;
+  } catch (e) {
+    console.error('dbMarkOrderPaid error:', e);
+    return null;
+  }
+}
+

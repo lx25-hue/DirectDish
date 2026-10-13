@@ -44,6 +44,9 @@ export async function GET(req: NextRequest) {
         parsedItems.tableNumber ||
         'Table 1';
 
+      const isPaid = parsedItems.isPaid === true || parsedItems.paid === true;
+      const paidAt = parsedItems.paidAt || null;
+
       return {
         id: o.id,
         restaurantId: o.restaurant_id,
@@ -57,6 +60,8 @@ export async function GET(req: NextRequest) {
         customerName,
         customerPhone,
         customerNote: o.customer_note || null,
+        isPaid,
+        paidAt,
         createdAt: o.created_at || new Date().toISOString(),
         updatedAt: o.updated_at || o.created_at || new Date().toISOString(),
         table: {

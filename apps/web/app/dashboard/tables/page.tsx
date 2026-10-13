@@ -125,16 +125,12 @@ interface TableCardProps {
 
 function TableCard({ table, onClick }: TableCardProps) {
   const hasReady = table.orders.some((o) => o.status === 'READY');
-  const isOccupied = table.isOccupied && table.session;
-  const oldestOrder = table.orders.length
-    ? table.orders.reduce((a, b) =>
-        new Date(a.id) < new Date(b.id) ? a : b
-      )
-    : null;
+  const isOccupied = (table.isOccupied || table.orders.length > 0) && table.orders.length > 0;
 
-  // Oldest waiting time — use session.openedAt as proxy since LiveTableOrder has no createdAt
-  const waitText =
-    isOccupied && table.session ? elapsedText(table.session.lastOrderAt) : null;
+  const primaryOrder = table.orders[0];
+  const dinerName = table.orders.find((o) => o.customerName)?.customerName;
+  const dinerPhone = table.orders.find((o) => o.customerPhone)?.customerPhone;
+  const orderCodes = table.orders.map((o) => o.orderNo).filter(Boolean).join(', ');
 
   return (
     <motion.button
@@ -146,10 +142,10 @@ function TableCard({ table, onClick }: TableCardProps) {
       whileTap={{ scale: 0.97 }}
       onClick={onClick}
       className={cn(
-        'relative w-full text-left rounded-2xl border p-4 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 min-h-[140px] flex flex-col',
+        'relative w-full text-left rounded-2xl border p-4 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 min-h-[148px] flex flex-col justify-between',
         isOccupied
           ? 'bg-card border-border shadow-soft-sm hover:shadow-soft-md'
-          : 'bg-muted/50 border-dashed border-border/60 hover:bg-muted/80',
+          : 'bg-muted/40 border-dashed border-border/60 hover:bg-muted/70',
         hasReady && 'ring-2 ring-green-400 dark:ring-green-500'
       )}
     >
@@ -159,81 +155,83 @@ function TableCard({ table, onClick }: TableCardProps) {
       )}
 
       {/* Header row */}
-      <div className="flex items-start justify-between mb-2">
-        <span className="font-bold text-sm sm:text-base text-foreground leading-tight">
+      <div className="flex items-start justify-between mb-1.5">
+        <span className="font-black text-sm sm:text-base text-foreground leading-tight">
           {table.tableNumber}
         </span>
         {isOccupied ? (
-          table.orders.length > 0 && table.orders.every((o) => o.status === 'SERVED') ? (
+          table.orders.every((o) => o.status === 'SERVED') ? (
             <Badge
               variant="secondary"
-              className="text-[10px] px-1.5 py-0.5 h-auto bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold"
+              className="text-[10px] px-1.5 py-0.5 h-auto bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold"
             >
               Served · Dining
             </Badge>
           ) : (
             <Badge
               variant="secondary"
-              className="text-[10px] px-1.5 py-0.5 h-auto bg-primary/10 text-primary border-0"
+              className="text-[10px] px-1.5 py-0.5 h-auto bg-primary/10 text-primary border-0 font-bold"
             >
-              {table.orders.length} order{table.orders.length !== 1 ? 's' : ''}
+              Active Order
             </Badge>
           )
         ) : (
           <Badge
             variant="outline"
-            className="text-[10px] px-1.5 py-0.5 h-auto text-muted-foreground border-dashed"
+            className="text-[10px] px-2 py-0.5 h-auto text-muted-foreground border-dashed font-bold"
           >
             Free
           </Badge>
         )}
       </div>
 
-      {isOccupied && table.session ? (
-        <>
-          {/* Capacity */}
-          <div className="flex items-center gap-1 text-[11px] text-muted-foreground mb-2">
-            <Users className="w-3 h-3" />
-            <span>Cap. {table.capacity}</span>
-            {waitText && (
-              <>
-                <span className="mx-0.5">·</span>
-                <Clock className="w-3 h-3" />
-                <span>{waitText}</span>
-              </>
+      {isOccupied ? (
+        <div className="flex-1 flex flex-col justify-between space-y-2 mt-1">
+          {/* Order Code & Status Dots */}
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-xs font-mono font-bold bg-muted px-2 py-0.5 rounded-lg border border-border text-foreground">
+              Order Code: {orderCodes || primaryOrder?.orderNo || '—'}
+            </span>
+            <div className="flex items-center gap-1">
+              {table.orders.map((o) => (
+                <StatusDot key={o.id} status={o.status} />
+              ))}
+            </div>
+          </div>
+
+          {/* Diner Name & Phone Number */}
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/60 px-2 py-1 rounded-lg border border-border/70 min-w-0">
+            <User className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span className="font-bold text-foreground truncate">
+              {dinerName || 'Diner'}
+            </span>
+            {dinerPhone && (
+              <span className="font-mono text-muted-foreground truncate">
+                • {dinerPhone}
+              </span>
             )}
           </div>
 
-          {/* Order status dots */}
-          <div className="flex flex-wrap gap-1.5 mb-2">
-            {table.orders.map((o) => (
-              <div key={o.id} className="flex items-center gap-1">
-                <StatusDot status={o.status} />
-                <span className={cn('text-[10px] font-medium', getConfig(o.status).text)}>
-                  #{o.orderNo}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Total */}
-          <div className="mt-auto pt-1 border-t border-border/50">
-            <p className="text-xs text-muted-foreground">Est. total</p>
-            <p className="text-sm font-bold text-foreground">
+          {/* Order Price */}
+          <div className="mt-auto pt-1.5 border-t border-border/60 flex items-center justify-between">
+            <span className="text-[10px] font-bold text-muted-foreground uppercase">
+              Order Price
+            </span>
+            <span className="text-sm sm:text-base font-black text-foreground">
               <Money paise={table.estimatedTotal} />
-            </p>
+            </span>
           </div>
-        </>
+        </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground/50 mt-2">
-          <Utensils className="w-6 h-6 mb-1" />
-          <span className="text-xs">Empty</span>
+        <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground/40 mt-1 py-3">
+          <Utensils className="w-6 h-6 mb-1 opacity-50" />
+          <span className="text-[11px] font-bold uppercase tracking-wider">Blank · Free</span>
         </div>
       )}
 
       {/* Tap hint */}
       {isOccupied && (
-        <ChevronRight className="absolute bottom-3 right-3 w-4 h-4 text-muted-foreground/40" />
+        <ChevronRight className="absolute bottom-2.5 right-2 w-3.5 h-3.5 text-muted-foreground/30" />
       )}
     </motion.button>
   );
@@ -382,9 +380,12 @@ export default function DashboardTablesPage() {
       if (
         event.type === 'ORDER_CREATED' ||
         event.type === 'ORDER_UPDATED' ||
-        event.type === 'SESSION_CLOSED'
+        event.type === 'SESSION_CLOSED' ||
+        event.type === 'ORDER_PAID' ||
+        event.type === 'TABLE_BLANKED'
       ) {
         queryClient.invalidateQueries({ queryKey: ['live-tables'] });
+        queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
       }
     });
 
@@ -460,15 +461,17 @@ export default function DashboardTablesPage() {
   );
 
   const handleCloseTable = useCallback(async () => {
-    if (!token || !selectedTable?.session) return;
-    setClosingSessionId(selectedTable.session.id);
+    if (!token || !selectedTable) return;
+    const sessId = selectedTable.session?.id || `sess_${selectedTable.id}`;
+    setClosingSessionId(sessId);
     try {
-      await closeTableSession(token, selectedTable.session.id);
+      await closeTableSession(token, sessId, selectedTable.id);
       setShowCloseConfirm(false);
       const tblNum = selectedTable.tableNumber;
       setSelectedTable(null);
       await queryClient.invalidateQueries({ queryKey: ['live-tables'] });
       await queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
+      await queryClient.invalidateQueries({ queryKey: ['staff-orders-history'] });
       toast.success(`Payment settled. ${tblNum} is now cleared and free!`);
     } catch {
       toast.error('Failed to close table');
@@ -813,7 +816,7 @@ export default function DashboardTablesPage() {
               </div>
 
               {/* Footer: total + clear / close table */}
-              {selectedTable.isOccupied && selectedTable.session && (
+              {selectedTable.isOccupied && (
                 <div className="border-t border-border px-5 py-4 space-y-3 bg-background">
                   {/* Session total */}
                   <div className="flex justify-between items-center">

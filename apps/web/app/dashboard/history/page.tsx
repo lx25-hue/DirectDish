@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
-import { StaffOrder, fetchStaffOrders, fetchStaffOrdersSince } from '@/lib/staff-api';
+import { StaffOrder, fetchStaffOrders, fetchStaffOrdersSince, markStaffOrderPaid } from '@/lib/staff-api';
 import { subscribeRealtimeEvent } from '@/lib/realtime-channel';
 import { KitchenTicketPrint, triggerOrderPrint } from '@/components/KitchenTicketPrint';
 import { Money } from '@/components/ui-kit/Money';
@@ -44,6 +44,27 @@ export default function OrderHistoryDisplayPage() {
   const [timeFilter, setTimeFilter] = useState<'today' | 'yesterday' | '7d' | '30d'>('today');
   const [printingOrder, setPrintingOrder] = useState<StaffOrder | null>(null);
   const [currentTime, setCurrentTime] = useState<string>('');
+  const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+
+  const handleMarkPaid = async (order: StaffOrder) => {
+    if (!token) return;
+    setPayingOrderId(order.id);
+    try {
+      await markStaffOrderPaid(token, order.id, order.tableId || order.table?.id, true);
+      toast.success(
+        `Order #${order.orderNo} marked as Paid. ${
+          order.table?.tableNumber || 'Table'
+        } is now clear & blank!`
+      );
+      await refetch();
+      await queryClient.invalidateQueries({ queryKey: ['live-tables'] });
+      await queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
+    } catch {
+      toast.error('Failed to update payment status');
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
 
   // Live digital clock
   useEffect(() => {
@@ -81,7 +102,13 @@ export default function OrderHistoryDisplayPage() {
   // Real-time synchronization: when orders update or serve, refresh history live
   useEffect(() => {
     const unsub = subscribeRealtimeEvent((event) => {
-      if (event.type === 'ORDER_UPDATED' || event.type === 'ORDER_CREATED') {
+      if (
+        event.type === 'ORDER_UPDATED' ||
+        event.type === 'ORDER_CREATED' ||
+        event.type === 'ORDER_PAID' ||
+        event.type === 'SESSION_CLOSED' ||
+        event.type === 'TABLE_BLANKED'
+      ) {
         refetch();
       }
     });
@@ -215,7 +242,7 @@ export default function OrderHistoryDisplayPage() {
               Total Revenue
             </div>
             <div className="text-xl sm:text-2xl font-black text-foreground">
-              <Money amount={stats.totalRevenue} />
+              <Money paise={stats.totalRevenue} />
             </div>
           </div>
         </div>
@@ -243,7 +270,7 @@ export default function OrderHistoryDisplayPage() {
               Avg Ticket Size
             </div>
             <div className="text-xl sm:text-2xl font-black text-foreground">
-              <Money amount={stats.avgTicket} />
+              <Money paise={stats.avgTicket} />
             </div>
           </div>
         </div>
@@ -386,14 +413,34 @@ export default function OrderHistoryDisplayPage() {
                         )}
                       </div>
 
-                      {/* Status Badge */}
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1 px-2.5 py-1 rounded-lg border ${statusBadgeConfig.class}`}
-                      >
-                        <StatusIcon className="w-3 h-3 stroke-[2.5]" />
-                        <span>{statusBadgeConfig.label}</span>
-                      </Badge>
+                      {/* Status Badges: Order Status + Payment Status */}
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] font-black uppercase tracking-wider flex items-center gap-1 px-2.5 py-1 rounded-lg border ${statusBadgeConfig.class}`}
+                        >
+                          <StatusIcon className="w-3 h-3 stroke-[2.5]" />
+                          <span>{statusBadgeConfig.label}</span>
+                        </Badge>
+
+                        {order.isPaid ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-black uppercase tracking-wider flex items-center gap-1 px-2 py-0.5 rounded-lg border bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                          >
+                            <CheckCircle2 className="w-3 h-3 stroke-[2.5]" />
+                            <span>PAID</span>
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] font-black uppercase tracking-wider flex items-center gap-1 px-2 py-0.5 rounded-lg border bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>UNPAID</span>
+                          </Badge>
+                        )}
+                      </div>
                     </div>
 
                     {/* Timestamp */}
@@ -449,7 +496,7 @@ export default function OrderHistoryDisplayPage() {
                               </span>
                             </div>
                             <span className="font-mono text-muted-foreground font-bold shrink-0">
-                              <Money amount={item.price * item.quantity} />
+                              <Money paise={item.price * item.quantity} />
                             </span>
                           </div>
                         ))}
@@ -458,25 +505,39 @@ export default function OrderHistoryDisplayPage() {
                   </div>
 
                   {/* Bottom: Totals & Receipt Action */}
-                  <div className="pt-3 border-t border-border flex items-center justify-between">
+                  <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-[10px] font-bold text-muted-foreground uppercase">
                         Bill Total
                       </div>
                       <div className="text-lg font-black text-foreground">
-                        <Money amount={order.total} />
+                        <Money paise={order.total} />
                       </div>
                     </div>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPrintingOrder(order)}
-                      className="rounded-xl text-xs font-bold gap-1.5 border-border hover:bg-muted"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-muted-foreground" />
-                      <span>Print Receipt</span>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {!order.isPaid && order.status !== 'CANCELLED' && order.status !== 'REJECTED' && (
+                        <Button
+                          size="sm"
+                          disabled={payingOrderId === order.id}
+                          onClick={() => handleMarkPaid(order)}
+                          className="rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-soft-xs"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{payingOrderId === order.id ? 'Clearing…' : 'Mark Paid & Free Table'}</span>
+                        </Button>
+                      )}
+
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPrintingOrder(order)}
+                        className="rounded-xl text-xs font-bold gap-1.5 border-border hover:bg-muted"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span>Print</span>
+                      </Button>
+                    </div>
                   </div>
                 </motion.div>
               );
