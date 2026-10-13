@@ -708,7 +708,6 @@ export default function HomePage() {
               <Link href="/dashboard/orders" className="hover:text-white transition">Staff Orders</Link>
               <Link href="/dashboard/tables" className="hover:text-white transition">Floor Map</Link>
               <Link href="/kitchen" className="hover:text-white transition">Kitchen KDS</Link>
-              <Link href="/admin" className="hover:text-white transition">Super Admin</Link>
               <Link href="/pilot-guide" className="hover:text-white transition">Pilot Guide</Link>
               <Link href="/privacy" className="hover:text-white transition">Privacy Policy</Link>
             </div>

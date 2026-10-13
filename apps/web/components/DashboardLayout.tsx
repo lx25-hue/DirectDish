@@ -134,15 +134,6 @@ export function DashboardLayout({
               <span>Kitchen KDS Mode</span>
             </Link>
 
-            {user?.role === 'SUPER_ADMIN' && (
-              <Link
-                href="/admin"
-                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-purple-400 hover:bg-purple-500/10 transition border border-purple-500/20"
-              >
-                <Shield className="w-4 h-4 flex-shrink-0" />
-                <span>Super Admin</span>
-              </Link>
-            )}
           </div>
         </nav>
 

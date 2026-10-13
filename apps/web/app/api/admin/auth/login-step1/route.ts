@@ -1,8 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+// In-memory brute force protection tracking failed attempts per IP
+const loginAttempts = new Map<string, { count: number; lockedUntil: number }>();
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000; // 15-minute lockout
+
 export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown-ip';
+    const now = Date.now();
+    const tracker = loginAttempts.get(ip);
+
+    if (tracker && tracker.lockedUntil > now) {
+      const waitMinutes = Math.ceil((tracker.lockedUntil - now) / 60000);
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many failed login attempts. This terminal is temporarily locked out. Please try again in ${waitMinutes} minute(s).`,
+        },
+        { status: 429 }
+      );
+    }
+
     const supabase = createAdminClient();
     const { email, password } = await req.json();
 
@@ -25,8 +45,19 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (profileErr || !profile) {
+      // Record failed attempt
+      const attempts = (tracker?.count || 0) + 1;
+      const lockedUntil = attempts >= MAX_ATTEMPTS ? now + LOCKOUT_MS : 0;
+      loginAttempts.set(ip, { count: attempts, lockedUntil });
+
+      const remaining = Math.max(0, MAX_ATTEMPTS - attempts);
       return NextResponse.json(
-        { success: false, error: 'Unauthorized. This email is not registered as Super Admin.' },
+        {
+          success: false,
+          error: remaining > 0
+            ? `Invalid administrator credentials. (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`
+            : 'Too many failed login attempts. Access is locked for 15 minutes.',
+        },
         { status: 401 }
       );
     }
@@ -38,11 +69,25 @@ export async function POST(req: NextRequest) {
     });
 
     if (authError || !authData.user) {
+      // Record failed attempt
+      const attempts = (tracker?.count || 0) + 1;
+      const lockedUntil = attempts >= MAX_ATTEMPTS ? now + LOCKOUT_MS : 0;
+      loginAttempts.set(ip, { count: attempts, lockedUntil });
+
+      const remaining = Math.max(0, MAX_ATTEMPTS - attempts);
       return NextResponse.json(
-        { success: false, error: 'Incorrect password. Please verify and try again.' },
+        {
+          success: false,
+          error: remaining > 0
+            ? `Invalid administrator credentials. (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`
+            : 'Too many failed login attempts. Access is locked for 15 minutes.',
+        },
         { status: 401 }
       );
     }
+
+    // Login successful: reset tracker for this IP
+    loginAttempts.delete(ip);
 
     // 3. Password verified! Grant Super Admin access immediately without OTP blockage
     const adminToken = authData.session?.access_token || `admin_${profile.id}_${Date.now()}`;

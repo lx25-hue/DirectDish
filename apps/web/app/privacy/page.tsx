@@ -85,10 +85,10 @@ export default function PrivacyPolicyPage() {
 
           <div className="flex items-center gap-2">
             <Link
-              href="/admin"
+              href="/dashboard/login"
               className="text-xs font-semibold text-slate-400 hover:text-white transition px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900"
             >
-              Super Admin
+              Staff Login
             </Link>
           </div>
         </div>
@@ -293,20 +293,13 @@ export default function PrivacyPolicyPage() {
                   characters, control sequences, and arbitrary SQL constructs before database execution.
                 </p>
 
-                <h4 className="font-bold text-white text-sm">3. Super Admin Privacy & Controlled Access</h4>
+                <h4 className="font-bold text-white text-sm">3. Platform Governance & System Safeguards</h4>
                 <p>
-                  The platform Super Admin console is restricted behind authenticated role enforcement (<code className="text-orange-400">Role.SUPER_ADMIN</code>)
-                  and is accessible exclusively from the discreet platform footer link.
+                  System infrastructure and administrative operations are protected behind role-based cryptographic access controls
+                  and security audits.
                 </p>
 
                 <div className="pt-2 flex items-center gap-3">
-                  <Link
-                    href="/admin"
-                    className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs transition inline-flex items-center gap-2"
-                  >
-                    <span>Proceed to Super Admin Console</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -334,7 +327,6 @@ export default function PrivacyPolicyPage() {
           <div className="flex items-center gap-4 text-slate-400">
             <Link href="/" className="hover:text-white transition">Home</Link>
             <Link href="/dashboard/login" className="hover:text-white transition">Staff Login</Link>
-            <Link href="/admin" className="hover:text-white transition">Super Admin</Link>
           </div>
         </div>
       </footer>

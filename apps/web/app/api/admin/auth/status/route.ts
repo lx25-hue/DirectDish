@@ -18,12 +18,10 @@ export async function GET(req: NextRequest) {
     }
 
     const configured = Boolean(superAdmins && superAdmins.length > 0);
-    const adminEmail = configured && superAdmins[0].email ? superAdmins[0].email : null;
 
     return NextResponse.json({
       success: true,
       configured,
-      adminEmail,
     });
   } catch (err: any) {
     console.error('Super Admin status check error:', err);

@@ -178,7 +178,6 @@ function SuperAdminConsoleContent() {
             setAuthMode('SETUP');
           } else {
             setAuthMode('LOGIN');
-            if (data.adminEmail) setAdminEmail(data.adminEmail);
           }
         }
       })
@@ -721,16 +720,17 @@ function SuperAdminConsoleContent() {
 
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    Your Administrator Gmail
+                    Your Administrator Email
                   </label>
                   <div className="relative">
                     <input
                       type="email"
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="you@gmail.com"
+                      placeholder="Enter administrator email"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
                       required
+                      autoComplete="off"
                     />
                     <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -800,16 +800,17 @@ function SuperAdminConsoleContent() {
               <form onSubmit={handleLoginStep1} className="space-y-4">
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    Super Admin Gmail
+                    Super Admin Email
                   </label>
                   <div className="relative">
                     <input
                       type="email"
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@gmail.com"
+                      placeholder="Enter administrator email"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
                       required
+                      autoComplete="off"
                     />
                     <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -835,9 +836,10 @@ function SuperAdminConsoleContent() {
                       type={showAdminPassword ? 'text' : 'password'}
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Enter your administrator password"
+                      placeholder="Enter administrator password"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
                       required
+                      autoComplete="current-password"
                     />
                     <button
                       type="button"
@@ -873,21 +875,22 @@ function SuperAdminConsoleContent() {
             {authMode === 'FORGOT_PASSWORD' && (
               <form onSubmit={handleResetPasswordDirect} className="space-y-4">
                 <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300">
-                  Enter your registered Super Admin Gmail and enter your new Master Password.
+                  Enter your registered administrator email address and your new master password.
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                    Your Administrator Gmail
+                    Your Administrator Email
                   </label>
                   <div className="relative">
                     <input
                       type="email"
                       value={adminEmail}
                       onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@gmail.com"
+                      placeholder="Enter administrator email"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-3.5 pr-10 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-rose-500 transition"
                       required
+                      autoComplete="off"
                     />
                     <Mail className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>

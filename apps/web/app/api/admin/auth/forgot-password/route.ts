@@ -1,10 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+// In-memory rate limiting tracker for reset password attempts
+const resetAttempts = new Map<string, { count: number; lockedUntil: number }>();
+const MAX_RESET_ATTEMPTS = 5;
+const RESET_LOCKOUT_MS = 15 * 60 * 1000;
+
 export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown-ip';
+    const now = Date.now();
+    const tracker = resetAttempts.get(ip);
+
+    if (tracker && tracker.lockedUntil > now) {
+      const waitMinutes = Math.ceil((tracker.lockedUntil - now) / 60000);
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many password reset attempts. Please wait ${waitMinutes} minute(s) before trying again.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const supabase = createAdminClient();
-    const { email } = await req.json();
+    const { email, newPassword } = await req.json();
 
     if (!email || !email.includes('@')) {
       return NextResponse.json(
@@ -25,13 +45,21 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (!profile) {
+      const attempts = (tracker?.count || 0) + 1;
+      const lockedUntil = attempts >= MAX_RESET_ATTEMPTS ? now + RESET_LOCKOUT_MS : 0;
+      resetAttempts.set(ip, { count: attempts, lockedUntil });
+
+      const remaining = Math.max(0, MAX_RESET_ATTEMPTS - attempts);
       return NextResponse.json(
-        { success: false, error: 'No Super Admin account found with this email address.' },
-        { status: 404 }
+        {
+          success: false,
+          error: remaining > 0
+            ? `Invalid administrator credentials. (${remaining} attempt${remaining === 1 ? '' : 's'} remaining)`
+            : 'Too many attempts. Locked out for 15 minutes.',
+        },
+        { status: 401 }
       );
     }
-
-    const { newPassword } = await req.json();
 
     if (!newPassword || newPassword.length < 6) {
       return NextResponse.json(
