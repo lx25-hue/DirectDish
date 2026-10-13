@@ -394,11 +394,12 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
 
   const onSubmit = async (data: ItemFormValues) => {
     const pricePaise = Math.round(parseFloat(data.price) * 100);
+    const finalCategoryId = data.categoryId || defaultCategoryId || effectiveCategories[0]?.id || 'cat_starters';
     try {
       if (editItem) {
         await updateMenuItem(token, editItem.id, {
           name: data.name,
-          categoryId: data.categoryId,
+          categoryId: finalCategoryId,
           price: pricePaise,
           description: data.description || null,
           imageUrl: imagePreview,
@@ -409,7 +410,7 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
       } else {
         await createMenuItem(token, {
           name: data.name,
-          categoryId: data.categoryId,
+          categoryId: finalCategoryId,
           price: pricePaise,
           description: data.description || null,
           imageUrl: imagePreview,

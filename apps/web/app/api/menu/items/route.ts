@@ -1,20 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGetMenuItems, dbCreateMenuItem, dbGetRestaurantBySlug } from '@/lib/supabase-db';
+import { dbGetMenuItems, dbCreateMenuItem, dbResolveRestaurantId } from '@/lib/supabase-db';
 
 export async function GET(req: NextRequest) {
   try {
     const restaurantId = req.nextUrl.searchParams.get('restaurantId') || req.headers.get('x-restaurant-id');
     const restaurantSlug = req.nextUrl.searchParams.get('slug') || req.headers.get('x-restaurant-slug');
 
-    let targetId = restaurantId;
-    if (!targetId && restaurantSlug) {
-      const rest = await dbGetRestaurantBySlug(restaurantSlug);
-      if (rest) targetId = rest.id;
-    }
-    if (!targetId) {
-      targetId = '421320c0-c8ca-4bc4-bdf9-af88d9fd2104';
-    }
-
+    const targetId = await dbResolveRestaurantId(restaurantId, restaurantSlug);
     let items = await dbGetMenuItems(targetId);
 
     // Auto-seed initial items if empty
@@ -145,14 +137,10 @@ export async function POST(req: NextRequest) {
       slug,
     } = body;
 
-    let targetId = restaurantId || req.headers.get('x-restaurant-id');
-    if (!targetId && slug) {
-      const rest = await dbGetRestaurantBySlug(slug);
-      if (rest) targetId = rest.id;
-    }
-    if (!targetId) {
-      targetId = '421320c0-c8ca-4bc4-bdf9-af88d9fd2104';
-    }
+    const targetId = await dbResolveRestaurantId(
+      restaurantId || req.headers.get('x-restaurant-id'),
+      slug || req.headers.get('x-restaurant-slug')
+    );
 
     const created = await dbCreateMenuItem({
       restaurantId: targetId,

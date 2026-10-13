@@ -87,6 +87,27 @@ export interface DbOrder {
 // RESTAURANTS
 // ---------------------------------------------------------------------------
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(str?: string | null): boolean {
+  if (!str) return false;
+  return UUID_REGEX.test(str.trim());
+}
+
+export async function dbGetRestaurants(): Promise<DbRestaurant[]> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/restaurants?order=created_at.desc`, {
+      headers: getHeaders(),
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    return await res.json();
+  } catch (e) {
+    console.error('dbGetRestaurants error:', e);
+    return [];
+  }
+}
+
 export async function dbGetRestaurantBySlug(slug: string): Promise<DbRestaurant | null> {
   const cleanSlug = slug.toLowerCase().trim();
   try {
@@ -104,6 +125,7 @@ export async function dbGetRestaurantBySlug(slug: string): Promise<DbRestaurant 
 }
 
 export async function dbGetRestaurantById(id: string): Promise<DbRestaurant | null> {
+  if (!isValidUuid(id)) return null;
   try {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/restaurants?id=eq.${encodeURIComponent(id)}&limit=1`,
@@ -118,14 +140,61 @@ export async function dbGetRestaurantById(id: string): Promise<DbRestaurant | nu
   }
 }
 
+/**
+ * Resolves any restaurant identifier (UUID, slug, name, or null) to a valid Supabase restaurant UUID.
+ */
+export async function dbResolveRestaurantId(
+  idOrSlug?: string | null,
+  fallbackSlug?: string | null
+): Promise<string> {
+  const candidate = (idOrSlug || fallbackSlug || '').trim();
+
+  // If candidate is already a valid UUID, verify it exists or return it
+  if (candidate && isValidUuid(candidate)) {
+    const r = await dbGetRestaurantById(candidate);
+    if (r) return r.id;
+    return candidate;
+  }
+
+  // Try candidate as slug
+  if (candidate) {
+    const r = await dbGetRestaurantBySlug(candidate);
+    if (r) return r.id;
+  }
+
+  // Try fallbackSlug as slug
+  if (fallbackSlug && fallbackSlug !== candidate) {
+    const r = await dbGetRestaurantBySlug(fallbackSlug);
+    if (r) return r.id;
+  }
+
+  // Fetch all restaurants and find match by slug or name
+  const all = await dbGetRestaurants();
+  if (candidate) {
+    const lower = candidate.toLowerCase();
+    const match = all.find(
+      (r) => r.slug.toLowerCase() === lower || r.name.toLowerCase() === lower
+    );
+    if (match) return match.id;
+  }
+
+  // If still not matched, return first existing restaurant's ID
+  if (all.length > 0) {
+    return all[0].id;
+  }
+
+  return '421320c0-c8ca-4bc4-bdf9-af88d9fd2104';
+}
+
 // ---------------------------------------------------------------------------
 // CATEGORIES
 // ---------------------------------------------------------------------------
 
 export async function dbGetCategories(restaurantId: string): Promise<DbCategory[]> {
   try {
+    const restId = await dbResolveRestaurantId(restaurantId);
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/categories?restaurant_id=eq.${encodeURIComponent(restaurantId)}&order=display_order.asc`,
+      `${SUPABASE_URL}/rest/v1/categories?restaurant_id=eq.${encodeURIComponent(restId)}&order=display_order.asc`,
       { headers: getHeaders(), cache: 'no-store' }
     );
     if (!res.ok) return [];
@@ -142,11 +211,12 @@ export async function dbCreateCategory(
   displayOrder: number = 0
 ): Promise<DbCategory | null> {
   try {
+    const restId = await dbResolveRestaurantId(restaurantId);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/categories`, {
       method: 'POST',
       headers: getHeaders(true),
       body: JSON.stringify({
-        restaurant_id: restaurantId,
+        restaurant_id: restId,
         name,
         display_order: displayOrder,
       }),
@@ -162,6 +232,79 @@ export async function dbCreateCategory(
     console.error('dbCreateCategory error:', e);
     return null;
   }
+}
+
+/**
+ * Resolves a category ID or name to a valid Supabase category UUID for the given restaurant.
+ * If the category does not exist or categoryId is a client temporary ID (e.g. cat_starters),
+ * it matches with existing categories or creates one in Supabase so foreign keys never fail.
+ */
+export async function dbResolveCategoryId(
+  restaurantId: string,
+  categoryIdOrName?: string | null
+): Promise<string> {
+  const restId = await dbResolveRestaurantId(restaurantId);
+  let categories = await dbGetCategories(restId);
+
+  // If restaurant has no categories in DB yet, seed the standard set
+  if (categories.length === 0) {
+    const defaultNames = ['Starters', 'Main Course', 'Breads & Rice', 'Desserts', 'Beverages'];
+    for (let i = 0; i < defaultNames.length; i++) {
+      await dbCreateCategory(restId, defaultNames[i], i);
+    }
+    categories = await dbGetCategories(restId);
+  }
+
+  const candidate = (categoryIdOrName || '').trim();
+
+  // 1. If candidate is a valid UUID and matches an existing category
+  if (candidate && isValidUuid(candidate)) {
+    const exact = categories.find((c) => c.id === candidate);
+    if (exact) return exact.id;
+  }
+
+  // 2. Keyword & name matching
+  if (candidate) {
+    const lower = candidate.toLowerCase();
+    if (lower.includes('start')) {
+      const match = categories.find((c) => c.name.toLowerCase().includes('start'));
+      if (match) return match.id;
+    }
+    if (lower.includes('main')) {
+      const match = categories.find((c) => c.name.toLowerCase().includes('main'));
+      if (match) return match.id;
+    }
+    if (lower.includes('bread') || lower.includes('rice')) {
+      const match = categories.find((c) => c.name.toLowerCase().includes('bread') || c.name.toLowerCase().includes('rice'));
+      if (match) return match.id;
+    }
+    if (lower.includes('dessert') || lower.includes('sweet')) {
+      const match = categories.find((c) => c.name.toLowerCase().includes('dessert') || c.name.toLowerCase().includes('sweet'));
+      if (match) return match.id;
+    }
+    if (lower.includes('drink') || lower.includes('bev')) {
+      const match = categories.find((c) => c.name.toLowerCase().includes('bev') || c.name.toLowerCase().includes('drink'));
+      if (match) return match.id;
+    }
+
+    const nameMatch = categories.find((c) => c.name.toLowerCase() === lower);
+    if (nameMatch) return nameMatch.id;
+
+    // If it's a custom category name (e.g. "Specials"), create it in Supabase!
+    if (!candidate.startsWith('cat_') && !isValidUuid(candidate)) {
+      const created = await dbCreateCategory(restId, candidate, categories.length);
+      if (created) return created.id;
+    }
+  }
+
+  // Fallback to first existing category
+  if (categories.length > 0) {
+    return categories[0].id;
+  }
+
+  // Ultimate fallback
+  const created = await dbCreateCategory(restId, 'General', 0);
+  return created ? created.id : '2041690c-2cb9-4158-aa86-b81a4782c520';
 }
 
 export async function dbUpdateCategory(
@@ -209,8 +352,9 @@ export async function dbDeleteCategory(id: string): Promise<boolean> {
 
 export async function dbGetMenuItems(restaurantId: string): Promise<DbMenuItem[]> {
   try {
+    const restId = await dbResolveRestaurantId(restaurantId);
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/menu_items?restaurant_id=eq.${encodeURIComponent(restaurantId)}&order=display_order.asc`,
+      `${SUPABASE_URL}/rest/v1/menu_items?restaurant_id=eq.${encodeURIComponent(restId)}&order=display_order.asc`,
       { headers: getHeaders(), cache: 'no-store' }
     );
     if (!res.ok) return [];
@@ -233,12 +377,15 @@ export async function dbCreateMenuItem(item: {
   displayOrder?: number;
 }): Promise<DbMenuItem | null> {
   try {
+    const restId = await dbResolveRestaurantId(item.restaurantId);
+    const catId = await dbResolveCategoryId(restId, item.categoryId);
+
     const res = await fetch(`${SUPABASE_URL}/rest/v1/menu_items`, {
       method: 'POST',
       headers: getHeaders(true),
       body: JSON.stringify({
-        restaurant_id: item.restaurantId,
-        category_id: item.categoryId,
+        restaurant_id: restId,
+        category_id: catId,
         name: item.name,
         description: item.description ?? null,
         price: item.price,
@@ -328,8 +475,9 @@ export async function dbToggleMenuItemAvailability(
 
 export async function dbGetTables(restaurantId: string): Promise<DbTable[]> {
   try {
+    const restId = await dbResolveRestaurantId(restaurantId);
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/tables?restaurant_id=eq.${encodeURIComponent(restaurantId)}&order=created_at.asc`,
+      `${SUPABASE_URL}/rest/v1/tables?restaurant_id=eq.${encodeURIComponent(restId)}&order=created_at.asc`,
       { headers: getHeaders(), cache: 'no-store' }
     );
     if (!res.ok) return [];
@@ -378,8 +526,9 @@ export async function dbSetTableOccupied(tableId: string, isOccupied: boolean): 
 
 export async function dbGetOrders(restaurantId: string): Promise<DbOrder[]> {
   try {
+    const restId = await dbResolveRestaurantId(restaurantId);
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/orders?restaurant_id=eq.${encodeURIComponent(restaurantId)}&order=created_at.desc`,
+      `${SUPABASE_URL}/rest/v1/orders?restaurant_id=eq.${encodeURIComponent(restId)}&order=created_at.desc`,
       { headers: getHeaders(), cache: 'no-store' }
     );
     if (!res.ok) return [];
@@ -400,11 +549,12 @@ export async function dbCreateOrder(order: {
   customerNote?: string | null;
 }): Promise<DbOrder | null> {
   try {
+    const restId = await dbResolveRestaurantId(order.restaurantId);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/orders`, {
       method: 'POST',
       headers: getHeaders(true),
       body: JSON.stringify({
-        restaurant_id: order.restaurantId,
+        restaurant_id: restId,
         table_id: order.tableId,
         order_no: order.orderNo,
         status: order.status,

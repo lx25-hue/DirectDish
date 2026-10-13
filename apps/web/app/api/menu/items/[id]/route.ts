@@ -10,6 +10,7 @@ export async function PUT(
     const body = await req.json();
 
     const updated = await dbUpdateMenuItem(id, {
+      restaurantId: body.restaurantId || req.headers.get('x-restaurant-id') || undefined,
       categoryId: body.categoryId,
       name: body.name,
       description: body.description,

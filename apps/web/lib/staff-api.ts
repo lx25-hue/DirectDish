@@ -1504,13 +1504,20 @@ export async function createMenuItem(
     displayOrder?: number;
     isAvailable?: boolean;
     isVeg?: boolean;
+    restaurantId?: string;
+    slug?: string;
   }
 ): Promise<StaffMenuItem> {
-  const slug = getActiveRestaurantSlug();
+  const slug = item.slug || getActiveRestaurantSlug();
+  const activeRestaurantId = item.restaurantId || getActiveRestaurantId();
   try {
     const created = await staffFetch<StaffMenuItem>(token, '/menu/items', {
       method: 'POST',
-      body: JSON.stringify(item),
+      body: JSON.stringify({
+        ...item,
+        restaurantId: activeRestaurantId,
+        slug,
+      }),
     });
     if (created) {
       const items = getDemoMenuItems();
@@ -1555,13 +1562,20 @@ export async function updateMenuItem(
     displayOrder?: number;
     isAvailable?: boolean;
     isVeg?: boolean;
+    restaurantId?: string;
+    slug?: string;
   }
 ): Promise<StaffMenuItem> {
-  const slug = getActiveRestaurantSlug();
+  const slug = item.slug || getActiveRestaurantSlug();
+  const activeRestaurantId = item.restaurantId || getActiveRestaurantId();
   try {
     const updated = await staffFetch<StaffMenuItem>(token, `/menu/items/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(item),
+      body: JSON.stringify({
+        ...item,
+        restaurantId: activeRestaurantId,
+        slug,
+      }),
     });
     if (updated) {
       const items = getDemoMenuItems();
