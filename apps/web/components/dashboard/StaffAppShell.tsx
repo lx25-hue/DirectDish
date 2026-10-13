@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Shield,
   Layers,
+  History,
 } from 'lucide-react';
 import { useAuth, UserRole } from '@/lib/auth';
 import { ConnectionIndicator } from '@/components/ui-kit/ConnectionIndicator';
@@ -273,26 +274,32 @@ export function StaffAppShell({ children }: StaffAppShellProps) {
             );
           })}
 
-          {/* Quick link to Kitchen Display for Owners/Managers */}
-          {(user.role === 'OWNER' || user.role === 'MANAGER') && (
-            <div className="pt-4 mt-4 border-t border-border">
-              <div className="px-3 pb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground/70">
-                Displays
-              </div>
-              <Link
-                href="/kitchen"
-                className="group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <ChefHat className="w-4 h-4 text-orange-500 group-hover:scale-110 transition-transform" />
-                  <span>Kitchen Display (KDS)</span>
-                </div>
-                <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4">
-                  Live
-                </Badge>
-              </Link>
+          {/* Display tab: History */}
+          <div className="pt-4 mt-4 border-t border-border">
+            <div className="px-3 pb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground/70">
+              Display
             </div>
-          )}
+            <Link
+              href="/dashboard/history"
+              className={`group flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                pathname === '/dashboard/history'
+                  ? 'bg-primary text-primary-foreground shadow-soft-sm'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <History
+                  className={`w-4 h-4 transition-transform group-hover:scale-110 ${
+                    pathname === '/dashboard/history' ? 'text-primary-foreground' : 'text-primary'
+                  }`}
+                />
+                <span>History</span>
+              </div>
+              <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4">
+                Display
+              </Badge>
+            </Link>
+          </div>
         </nav>
 
         {/* Sidebar Bottom User Profile Card */}
@@ -453,14 +460,12 @@ export function StaffAppShell({ children }: StaffAppShellProps) {
                     </Link>
                   </DropdownMenuItem>
 
-                  {(user.role === 'OWNER' || user.role === 'MANAGER') && (
-                    <DropdownMenuItem asChild className="rounded-lg text-xs cursor-pointer">
-                      <Link href="/kitchen" className="flex items-center gap-2">
-                        <ChefHat className="w-3.5 h-3.5 text-orange-500" />
-                        <span>Kitchen Display (KDS)</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
+                  <DropdownMenuItem asChild className="rounded-lg text-xs cursor-pointer">
+                    <Link href="/dashboard/history" className="flex items-center gap-2">
+                      <History className="w-3.5 h-3.5 text-primary" />
+                      <span>Order History Display</span>
+                    </Link>
+                  </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
                   <DropdownMenuItem

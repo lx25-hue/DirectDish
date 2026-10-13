@@ -313,7 +313,7 @@ export default function TableOrdersPage() {
         return [updatedOrder, ...prev];
       });
 
-      toast.info(`Order #${updatedOrder.orderNo || ''} is now ${updatedOrder.status}`);
+      toast.info(`Order Code: ${updatedOrder.orderNo || ''} is now ${updatedOrder.status}`);
     });
 
     socket.on('order.created', (newOrder: any) => {
@@ -321,7 +321,7 @@ export default function TableOrdersPage() {
         if (prev.some((o) => o.id === newOrder.id)) return prev;
         return [newOrder, ...prev];
       });
-      toast.success(`Order #${newOrder.orderNo || ''} registered`);
+      toast.success(`Order Code: ${newOrder.orderNo || ''} registered`);
     });
 
     // 5-second polling interval fallback when socket is disconnected or to guarantee freshness
@@ -412,7 +412,7 @@ export default function TableOrdersPage() {
     setIsCancelling(true);
     try {
       await cancelCustomerOrder(orderToCancel.id, accessToken, 'Cancelled by customer');
-      toast.success(`Order #${orderToCancel.orderNo} was cancelled.`);
+      toast.success(`Order Code: ${orderToCancel.orderNo} was cancelled.`);
       setOrders((prev) =>
         prev.map((o) =>
           o.id === orderToCancel.id
@@ -547,7 +547,7 @@ export default function TableOrdersPage() {
                       <div className="flex items-center justify-between pb-3 border-b border-border/80">
                         <div>
                           <div className="text-sm font-black text-foreground tracking-tight">
-                            Order #{order.orderNo}
+                            Order Code: {order.orderNo}
                           </div>
                           <div className="text-[11px] text-muted-foreground font-medium flex items-center gap-1.5 mt-0.5">
                             <Clock className="w-3 h-3" />
@@ -696,7 +696,7 @@ export default function TableOrdersPage() {
 
             <DialogHeader className="space-y-1.5 text-center sm:text-center">
               <DialogTitle className="text-lg font-black text-foreground">
-                Cancel Order #{orderToCancel?.orderNo}?
+                Cancel Order Code: {orderToCancel?.orderNo}?
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
                 Are you sure you want to cancel this order? Once the kitchen accepts your ticket, it cannot be cancelled.

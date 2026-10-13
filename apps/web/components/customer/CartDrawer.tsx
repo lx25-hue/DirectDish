@@ -278,7 +278,7 @@ export function CartDrawer({
                 transition={{ delay: 0.15 }}
                 className="text-2xl font-black text-foreground mb-1"
               >
-                Order #{placedOrderNo} Placed!
+                Order Code: {placedOrderNo}
               </motion.h3>
 
               <motion.p

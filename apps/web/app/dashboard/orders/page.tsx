@@ -223,7 +223,7 @@ export default function DashboardOrdersPage() {
         if (!soundMuted) {
           soundManager.playOrderChime();
         }
-        toast.info(`🔔 New order #${event.order.orderNo || ''} from ${event.order.table?.tableNumber || 'Table'}`);
+        toast.info(`🔔 New Order Code: ${event.order.orderNo || ''} from ${event.order.table?.tableNumber || 'Table'}`);
         if (isAutoPrintEnabled) {
           triggerOrderPrint(event.order, setPrintingOrder);
         }
@@ -669,7 +669,7 @@ export default function DashboardOrdersPage() {
             <div className="flex items-center gap-2 text-destructive mb-1">
               <AlertTriangle className="w-5 h-5" />
               <DialogTitle className="text-lg font-black text-foreground">
-                Reject Order #{rejectingOrder?.orderNo}
+                Reject Order Code: {rejectingOrder?.orderNo}
               </DialogTitle>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -889,7 +889,7 @@ function OrderCard({ order, onTransition, onReject, onPrint }: OrderCardProps) {
                 : `Table ${order.table?.tableNumber || '?'}`}
             </span>
             <span className="text-xs font-mono font-bold bg-muted text-foreground px-2 py-0.5 rounded-lg border border-border">
-              #{order.orderNo}
+              Order Code: {order.orderNo}
             </span>
           </div>
 

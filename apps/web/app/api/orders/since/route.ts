@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbGetOrders, dbGetTables, dbGetRestaurantBySlug } from '@/lib/supabase-db';
+import { dbGetOrders, dbGetTables, dbResolveRestaurantId } from '@/lib/supabase-db';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
@@ -7,14 +10,7 @@ export async function GET(req: NextRequest) {
     const restaurantId = req.nextUrl.searchParams.get('restaurantId') || req.headers.get('x-restaurant-id');
     const restaurantSlug = req.nextUrl.searchParams.get('slug') || req.headers.get('x-restaurant-slug');
 
-    let targetId = restaurantId;
-    if (!targetId && restaurantSlug) {
-      const rest = await dbGetRestaurantBySlug(restaurantSlug);
-      if (rest) targetId = rest.id;
-    }
-    if (!targetId) {
-      targetId = '421320c0-c8ca-4bc4-bdf9-af88d9fd2104';
-    }
+    const targetId = await dbResolveRestaurantId(restaurantId, restaurantSlug);
 
     const [orders, tables] = await Promise.all([
       dbGetOrders(targetId),
@@ -86,12 +82,21 @@ export async function GET(req: NextRequest) {
 
     const nextCursor = orders[0]?.updated_at || orders[0]?.created_at || null;
 
-    return NextResponse.json({
-      success: true,
-      orders: formatted,
-      data: formatted,
-      nextCursor,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        orders: formatted,
+        data: formatted,
+        nextCursor,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message, orders: [], nextCursor: null }, { status: 500 });
   }

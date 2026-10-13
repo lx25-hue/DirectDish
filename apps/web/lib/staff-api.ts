@@ -739,10 +739,22 @@ export async function updateStaffOrderStatus(
   reason?: string
 ): Promise<StaffOrder> {
   try {
-    return await staffFetch<StaffOrder>(token, `/orders/${orderId}/status`, {
+    const updated = await staffFetch<StaffOrder>(token, `/orders/${orderId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, reason }),
     });
+
+    // Broadcast realtime event so diner screens and terminals update instantly
+    broadcastRealtimeEvent({
+      type: 'ORDER_UPDATED',
+      order: updated,
+      orderId,
+      status: status as any,
+      reason: reason || null,
+      tableNumber: updated.table?.tableNumber,
+    });
+
+    return updated;
   } catch (err) {
     if (token?.startsWith('demo_') || String(err).includes('database') || String(err).includes('fetch')) {
       return updateDemoStaffOrderStatus(orderId, status as StaffOrder['status'], reason);

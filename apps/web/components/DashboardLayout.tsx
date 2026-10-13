@@ -18,6 +18,7 @@ import {
   Wifi,
   WifiOff,
   Shield,
+  History,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { soundManager } from '@/lib/sound';
@@ -126,14 +127,20 @@ export function DashboardLayout({
           })}
 
           <div className="pt-4 mt-4 border-t border-slate-800/80 space-y-1.5">
+            <div className="px-3 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-500">
+              Display
+            </div>
             <Link
-              href="/kitchen"
-              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-amber-400 hover:bg-amber-500/10 transition border border-amber-500/20"
+              href="/dashboard/history"
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                pathname === '/dashboard/history'
+                  ? 'bg-orange-600 text-white shadow-sm shadow-orange-600/20'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-slate-800/60'
+              }`}
             >
-              <ChefHat className="w-4 h-4 flex-shrink-0" />
-              <span>Kitchen KDS Mode</span>
+              <History className="w-4 h-4 text-orange-500 flex-shrink-0" />
+              <span>History</span>
             </Link>
-
           </div>
         </nav>
 

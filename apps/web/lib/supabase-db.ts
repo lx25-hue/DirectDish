@@ -520,6 +520,88 @@ export async function dbSetTableOccupied(tableId: string, isOccupied: boolean): 
   }
 }
 
+export async function dbCreateTable(data: {
+  restaurantId: string;
+  tableNumber: string;
+  capacity?: number;
+  qrToken?: string;
+}): Promise<DbTable | null> {
+  try {
+    const restId = await dbResolveRestaurantId(data.restaurantId);
+    const qrToken =
+      data.qrToken ||
+      `${data.tableNumber.toLowerCase().replace(/\s+/g, '-')}-${Math.random().toString(36).substring(2, 8)}`;
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/tables`, {
+      method: 'POST',
+      headers: getHeaders(true),
+      body: JSON.stringify({
+        restaurant_id: restId,
+        table_number: data.tableNumber,
+        capacity: data.capacity || 4,
+        qr_token: qrToken,
+        status: 'OCCUPIED',
+        is_occupied: true,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.text();
+      console.error('dbCreateTable failed:', err);
+      return null;
+    }
+    const created: DbTable[] = await res.json();
+    return created[0] || null;
+  } catch (e) {
+    console.error('dbCreateTable error:', e);
+    return null;
+  }
+}
+
+export async function dbResolveTableId(
+  restaurantId: string,
+  tableToken?: string | null,
+  tableNumberStr?: string | null
+): Promise<string> {
+  const restId = await dbResolveRestaurantId(restaurantId);
+  const tables = await dbGetTables(restId);
+
+  // 1. Match by token or table UUID
+  if (tableToken) {
+    const byToken = tables.find(
+      (t) => t.qr_token === tableToken || t.id === tableToken
+    );
+    if (byToken) return byToken.id;
+
+    const queried = await dbGetTableByToken(tableToken);
+    if (queried && queried.restaurant_id === restId) return queried.id;
+  }
+
+  // 2. Match by table number (e.g., "Table 1", "1", "table-1")
+  const targetNum = (tableNumberStr || 'Table 1').trim().toLowerCase();
+  const numericOnly = targetNum.replace(/\D/g, '');
+
+  const byNum = tables.find((t) => {
+    const existingNum = t.table_number.trim().toLowerCase();
+    const existingNumeric = existingNum.replace(/\D/g, '');
+    if (existingNum === targetNum) return true;
+    if (`table ${existingNum}` === targetNum) return true;
+    if (existingNum === `table ${targetNum}`) return true;
+    if (numericOnly && existingNumeric === numericOnly) return true;
+    return false;
+  });
+  if (byNum) return byNum.id;
+
+  // 3. Create table in Supabase so foreign key constraint is satisfied
+  const created = await dbCreateTable({
+    restaurantId: restId,
+    tableNumber: tableNumberStr || 'Table 1',
+    qrToken: tableToken || undefined,
+  });
+  if (created) return created.id;
+
+  if (tables.length > 0) return tables[0].id;
+  return 'tbl_fallback';
+}
+
 // ---------------------------------------------------------------------------
 // ORDERS
 // ---------------------------------------------------------------------------

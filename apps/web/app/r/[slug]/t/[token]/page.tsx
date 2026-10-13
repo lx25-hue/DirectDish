@@ -232,7 +232,7 @@ export default function CustomerMenuPage() {
         }
         return [order, ...prev];
       });
-      toast.info(`Order #${order.orderNo || ''} is now ${order.status}`);
+      toast.info(`Order Code: ${order.orderNo || ''} is now ${order.status}`);
     });
 
     socket.on('order.created', (order: any) => {
@@ -287,7 +287,7 @@ export default function CustomerMenuPage() {
           return prev;
         });
         if (event.status) {
-          toast.info(`Order #${event.order?.orderNo || ''} is now ${event.status}`);
+          toast.info(`Order Code: ${event.order?.orderNo || ''} is now ${event.status}`);
         }
       } else if (event.type === 'ORDER_CREATED' && event.customerOrder) {
         if (!event.slug || event.slug === slug) {

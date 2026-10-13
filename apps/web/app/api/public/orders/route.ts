@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  dbGetRestaurantBySlug,
+  dbResolveRestaurantId,
+  dbGetRestaurantById,
   dbGetMenuItems,
-  dbGetTables,
-  dbGetTableByToken,
+  dbResolveTableId,
   dbCreateOrder,
   dbSetTableOccupied,
 } from '@/lib/supabase-db';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 function parseTableNumber(token?: string | null): { tableNumber: string; numeric: number } {
   if (!token) return { tableNumber: 'Table 1', numeric: 1 };
@@ -31,43 +34,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: 'error', message: 'Cart cannot be empty' }, { status: 400 });
     }
 
-    const { tableNumber, numeric } = parseTableNumber(tableToken);
+    const { tableNumber } = parseTableNumber(tableToken);
 
     // 1. Resolve restaurant from Supabase
-    let rest = await dbGetRestaurantBySlug(slug);
-    let restaurantId = rest?.id;
-    let taxPercent = rest?.settings?.taxPercent !== undefined ? Number(rest.settings.taxPercent) : 5;
+    const restaurantId = await dbResolveRestaurantId(slug);
+    const rest = await dbGetRestaurantById(restaurantId);
+    const taxPercent = rest?.settings?.taxPercent !== undefined ? Number(rest.settings.taxPercent) : 5;
 
-    // 2. Resolve table from Supabase
-    let tableId: string | null = null;
-    if (restaurantId && tableToken) {
-      const table = await dbGetTableByToken(tableToken);
-      if (table) {
-        tableId = table.id;
-        await dbSetTableOccupied(table.id, true);
-      } else {
-        const tables = await dbGetTables(restaurantId);
-        const match = tables.find((t) => t.table_number.toLowerCase() === tableNumber.toLowerCase());
-        if (match) {
-          tableId = match.id;
-          await dbSetTableOccupied(match.id, true);
-        }
-      }
+    // 2. Resolve or create table in Supabase
+    const tableId = await dbResolveTableId(restaurantId, tableToken, tableNumber);
+    if (tableId && !tableId.startsWith('tbl_fallback')) {
+      await dbSetTableOccupied(tableId, true);
     }
 
-    // 3. Resolve item names and prices from DB
-    let menuItems = restaurantId ? await dbGetMenuItems(restaurantId) : [];
+    // 3. Resolve item names and accurate prices from Supabase
+    const menuItems = await dbGetMenuItems(restaurantId);
     let subtotal = 0;
     const orderItems: any[] = [];
 
     for (const it of items) {
-      const found = menuItems.find((m) => m.id === it.menuItemId);
+      const found =
+        menuItems.find((m) => m.id === it.menuItemId) ||
+        (it.name ? menuItems.find((m) => m.name.toLowerCase() === it.name.toLowerCase()) : null);
+
       const name = found ? found.name : it.name || 'Dish';
-      const price = found ? found.price : Number(it.price) || 25000;
+      const price = found ? found.price : Number(it.price) || 0;
       const qty = Number(it.qty) || 1;
       subtotal += price * qty;
       orderItems.push({
-        menuItemId: it.menuItemId,
+        menuItemId: found?.id || it.menuItemId,
         name,
         price,
         quantity: qty,
@@ -79,13 +74,14 @@ export async function POST(req: NextRequest) {
 
     const tax = Math.round(subtotal * (taxPercent / 100));
     const total = subtotal + tax;
-    const orderNo = Math.floor(Math.random() * 80 + 110);
-    const orderId = `ord_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
+    // 4-digit unique order code (1000 - 9999)
+    const orderNo = Math.floor(1000 + Math.random() * 9000);
     const accessToken = `tok_${Math.random().toString(36).substring(2)}`;
 
-    // 4. Save to Supabase if restaurant exists
+    // 4. Save to Supabase
+    let createdOrder: any = null;
     if (restaurantId && tableId) {
-      const created = await dbCreateOrder({
+      createdOrder = await dbCreateOrder({
         restaurantId,
         tableId,
         orderNo,
@@ -103,31 +99,36 @@ export async function POST(req: NextRequest) {
           ? `${customerName} (${customerPhone || ''})`
           : null,
       });
-      if (created) {
-        return NextResponse.json({
-          status: 'success',
-          data: {
-            orderId: created.id,
-            orderNo: created.order_no,
-            accessToken,
-            total,
-            status: 'NEW',
-          },
-        });
-      }
     }
 
-    // Fallback response with valid IDs
-    return NextResponse.json({
-      status: 'success',
-      data: {
-        orderId,
-        orderNo,
-        accessToken,
-        total,
-        status: 'NEW',
+    const finalOrderId = createdOrder ? createdOrder.id : `ord_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
+    const finalOrderNo = createdOrder ? createdOrder.order_no : orderNo;
+
+    return NextResponse.json(
+      {
+        status: 'success',
+        data: {
+          orderId: finalOrderId,
+          orderNo: finalOrderNo,
+          accessToken,
+          subtotal,
+          tax,
+          total,
+          status: 'NEW',
+          customerName: customerName || null,
+          customerPhone: customerPhone || null,
+          tableNumber,
+          items: orderItems,
+        },
       },
-    });
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+        },
+      }
+    );
   } catch (err: any) {
     return NextResponse.json({ status: 'error', message: err.message }, { status: 500 });
   }

@@ -597,7 +597,7 @@ export async function submitCustomerOrder(
   payload: CreateOrderPayload
 ): Promise<CreateOrderSuccessResponse> {
   try {
-    return await apiRequest<CreateOrderSuccessResponse>(
+    const res = await apiRequest<CreateOrderSuccessResponse>(
       '/public/orders',
       {
         method: 'POST',
@@ -605,13 +605,72 @@ export async function submitCustomerOrder(
       },
       6000
     );
+
+    const { tableNumber, numeric } = parseTableNumberFromToken(payload.tableToken);
+    const orderItems = ((res as any).items || payload.items).map((it: any, idx: number) => ({
+      id: `item_${res.orderId}_${idx}`,
+      orderId: res.orderId,
+      menuItemId: it.menuItemId,
+      name: it.name || 'Dish',
+      price: it.price || 0,
+      quantity: it.quantity || it.qty || 1,
+      notes: it.notes || it.note || null,
+    }));
+
+    // Broadcast across all terminals/screens
+    broadcastRealtimeEvent({
+      type: 'ORDER_CREATED',
+      order: {
+        id: res.orderId,
+        restaurantId: `rest_${payload.slug}`,
+        tableId: `tbl_${numeric}`,
+        sessionId: res.sessionId || `sess_${res.orderId}`,
+        orderNo: res.orderNo,
+        status: 'NEW',
+        subtotal: (res as any).subtotal || (res as any).total || 0,
+        tax: (res as any).tax || 0,
+        total: (res as any).total || 0,
+        customerName: payload.customerName || null,
+        customerPhone: payload.customerPhone || null,
+        customerNote: payload.customerNote || null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        table: { id: `tbl_${numeric}`, tableNumber },
+        items: orderItems,
+      },
+      customerOrder: {
+        id: res.orderId,
+        orderNo: res.orderNo,
+        status: 'NEW',
+        createdAt: new Date().toISOString(),
+        subtotal: (res as any).subtotal || (res as any).total || 0,
+        tax: (res as any).tax || 0,
+        total: (res as any).total || 0,
+        customerName: payload.customerName || null,
+        customerPhone: payload.customerPhone || null,
+        customerNote: payload.customerNote || null,
+        items: orderItems.map((it: any) => ({
+          name: it.name,
+          price: it.price,
+          quantity: it.quantity,
+          notes: it.notes,
+        })),
+      },
+      slug: payload.slug,
+      tableToken: payload.tableToken,
+      tableNumber,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+    });
+
+    return res;
   } catch (err) {
     const { tableNumber, numeric } = parseTableNumberFromToken(payload.tableToken);
     const restaurantMeta = resolveRestaurantMeta(payload.slug);
     const menuCategories = resolvePublicMenuCategories(payload.slug);
     const allItems = menuCategories.flatMap((c) => c.items);
 
-    const orderNo = Math.floor(Math.random() * 80 + 110);
+    const orderNo = Math.floor(1000 + Math.random() * 9000);
     const orderId = `demo_ord_${Date.now()}_${Math.floor(Math.random() * 900 + 100)}`;
     const accessToken = `tok_${Math.random().toString(36).substring(2)}`;
 
@@ -799,9 +858,9 @@ export async function fetchTableOrders(
 ): Promise<TableOrdersResponse> {
   try {
     return await apiRequest<TableOrdersResponse>(
-      `/public/table-orders?slug=${encodeURIComponent(slug)}&token=${encodeURIComponent(tableToken)}`,
-      {},
-      4000
+      `/public/table-orders?slug=${encodeURIComponent(slug)}&token=${encodeURIComponent(tableToken)}&_t=${Date.now()}`,
+      { cache: 'no-store' },
+      6000
     );
   } catch (err) {
     const { tableNumber, numeric } = parseTableNumberFromToken(tableToken);
@@ -831,12 +890,15 @@ export async function fetchTableOrdersSince(
     const query = new URLSearchParams({
       slug,
       token: tableToken,
+      _t: String(Date.now()),
     });
     if (cursor) {
       query.set('cursor', cursor);
     }
     return await apiRequest<TableOrdersResponse>(
-      `/public/table-orders/since?${query.toString()}`
+      `/public/table-orders/since?${query.toString()}`,
+      { cache: 'no-store' },
+      6000
     );
   } catch {
     return await fetchTableOrders(slug, tableToken);
