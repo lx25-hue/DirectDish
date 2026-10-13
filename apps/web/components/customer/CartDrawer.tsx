@@ -30,6 +30,8 @@ import {
   UtensilsCrossed,
   ShieldAlert,
   Info,
+  User,
+  Phone,
 } from 'lucide-react';
 import { submitCustomerOrder, CustomerApiError } from '@/lib/api';
 
@@ -79,6 +81,23 @@ export function CartDrawer({
   const [errorInfo, setErrorInfo] = useState<FriendlyErrorInfo | null>(null);
   const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
   const [placedOrderNo, setPlacedOrderNo] = useState<number | null>(null);
+
+  // Mandatory Diner credentials (saved in localStorage for convenience across visits)
+  const [customerName, setCustomerName] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('directdish_customer_name') || '';
+    }
+    return '';
+  });
+  const [customerPhone, setCustomerPhone] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('directdish_customer_phone') || '';
+    }
+    return '';
+  });
+
+  const cleanPhoneDigits = customerPhone.replace(/\D/g, '');
+  const isDetailsValid = customerName.trim().length >= 2 && cleanPhoneDigits.length >= 10;
 
   // Price calculations
   const taxPaise = Math.round((subtotalPaise * taxPercent) / 100);
@@ -163,8 +182,25 @@ export function CartDrawer({
   const handlePlaceOrder = async () => {
     if (items.length === 0 || isSubmitting) return;
 
+    if (!isDetailsValid) {
+      setErrorInfo({
+        icon: AlertTriangle,
+        title: 'Details Required',
+        message: 'Please enter your Full Name and 10-digit Mobile Number before placing the order.',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorInfo(null);
+
+    // Persist in localStorage
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('directdish_customer_name', customerName.trim());
+        localStorage.setItem('directdish_customer_phone', customerPhone.trim());
+      } catch {}
+    }
 
     // Retrieve stable idempotency key for this cart
     const idempotencyKey = getIdempotencyKey();
@@ -173,6 +209,8 @@ export function CartDrawer({
       const response = await submitCustomerOrder({
         slug,
         tableToken,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
         items: items.map((i) => ({
           menuItemId: i.id,
           qty: i.qty,
@@ -440,8 +478,73 @@ export function CartDrawer({
                 ))}
               </div>
 
+              {/* Mandatory Diner Details: Name & Mobile Number */}
+              <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                    <User className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black text-foreground">Diner Information (Required)</h4>
+                    <p className="text-[10px] text-muted-foreground">Required for table bill & order confirmation</p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div>
+                    <label className="text-[11px] font-bold text-foreground block mb-1">
+                      Full Name <span className="text-destructive">*</span>
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
+                      <Input
+                        value={customerName}
+                        onChange={(e) => {
+                          setCustomerName(e.target.value);
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('directdish_customer_name', e.target.value);
+                          }
+                        }}
+                        placeholder="e.g. Rahul Sharma"
+                        className="pl-9 h-9 text-xs rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-foreground block mb-1">
+                      Mobile Number <span className="text-destructive">*</span>
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
+                      <Input
+                        type="tel"
+                        value={customerPhone}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^\d+]/g, '');
+                          setCustomerPhone(val);
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('directdish_customer_phone', val);
+                          }
+                        }}
+                        placeholder="e.g. 9876543210"
+                        maxLength={13}
+                        className="pl-9 h-9 text-xs rounded-xl"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {!isDetailsValid && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
+                    <Info className="w-3 h-3 flex-shrink-0" />
+                    Please enter your name and 10-digit mobile number to order.
+                  </p>
+                )}
+              </div>
+
               {/* Order-Level Note ("Any special request for the kitchen?") */}
-              <div className="space-y-1.5 pt-2">
+              <div className="space-y-1.5 pt-1">
                 <label className="text-xs font-bold text-foreground block">
                   Any special request for the kitchen?
                 </label>
@@ -502,14 +605,18 @@ export function CartDrawer({
           <div className="p-4 sm:p-5 border-t border-border bg-card flex-shrink-0">
             <Button
               onClick={handlePlaceOrder}
-              disabled={isSubmitting}
-              className="w-full h-12 sm:h-14 rounded-2xl font-black text-sm sm:text-base shadow-soft-lg hover:shadow-soft-xl active:scale-[0.99] transition-all flex items-center justify-center gap-2"
+              disabled={isSubmitting || !isDetailsValid}
+              className={`w-full h-12 sm:h-14 rounded-2xl font-black text-sm sm:text-base shadow-soft-lg hover:shadow-soft-xl active:scale-[0.99] transition-all flex items-center justify-center gap-2 ${
+                !isDetailsValid ? 'opacity-60 cursor-not-allowed' : ''
+              }`}
             >
               {isSubmitting ? (
                 <>
                   <div className="w-5 h-5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
                   <span>Placing Order...</span>
                 </>
+              ) : !isDetailsValid ? (
+                <span>Fill Name & Phone to Place Order</span>
               ) : (
                 <>
                   <span>Place Order</span>

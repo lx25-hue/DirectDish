@@ -535,6 +535,10 @@ function SuperAdminConsoleContent() {
 
       setCreatedRestaurantResult(created);
       setWizardStep(4);
+      queryClient.setQueryData<AdminRestaurant[]>(['admin-restaurants'], (prev = []) => {
+        const withoutNew = (prev || []).filter((r) => r.id !== created.id && r.slug !== created.slug);
+        return [created, ...withoutNew];
+      });
       queryClient.invalidateQueries({ queryKey: ['admin-restaurants'] });
       queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] });
       toast.success(`Restaurant "${created.name}" provisioned successfully`);
@@ -1982,7 +1986,24 @@ function SuperAdminConsoleContent() {
             ) : (
               <Button
                 size="sm"
-                onClick={() => setIsWizardOpen(false)}
+                onClick={() => {
+                  setIsWizardOpen(false);
+                  queryClient.invalidateQueries({ queryKey: ['admin-restaurants'] });
+                  setCreatedRestaurantResult(null);
+                  setWizardStep(1);
+                  setWizardForm({
+                    name: '',
+                    slug: '',
+                    phone: '',
+                    taxPercent: 5,
+                    ownerName: '',
+                    ownerPhone: '',
+                    ownerPassword: '',
+                    tableCount: 10,
+                    tablePrefix: 'Table ',
+                    capacityPerTable: 4,
+                  });
+                }}
                 className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs"
               >
                 Done

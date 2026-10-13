@@ -623,6 +623,8 @@ export async function submitCustomerOrder(
       subtotal,
       tax,
       total,
+      customerName: payload.customerName || null,
+      customerPhone: payload.customerPhone || null,
       customerNote: payload.customerNote || null,
       items,
     };
@@ -641,6 +643,8 @@ export async function submitCustomerOrder(
       subtotal,
       tax,
       total,
+      customerName: payload.customerName || null,
+      customerPhone: payload.customerPhone || null,
       customerNote: payload.customerNote || null,
       createdAt: demoOrder.createdAt,
       updatedAt: demoOrder.createdAt,
@@ -661,20 +665,44 @@ export async function submitCustomerOrder(
 
     if (typeof window !== 'undefined') {
       try {
-        const storedStaff = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
-        const staffOrders = storedStaff ? JSON.parse(storedStaff) : [];
-        staffOrders.unshift(staffOrder);
-        localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(staffOrders));
+        const slug = payload.slug;
+        const isDefault = slug === 'bella-italia';
 
-        // Update live table status in DEMO_LIVE_TABLES_KEY
-        const liveRaw = localStorage.getItem(DEMO_LIVE_TABLES_KEY);
-        let liveTables = liveRaw ? JSON.parse(liveRaw) : [];
+        // 1. Update scoped staff orders for this restaurant
+        const scopedStaffKey = `${DEMO_STAFF_ORDERS_STORAGE_KEY}_${slug}`;
+        const rawScopedStaff = localStorage.getItem(scopedStaffKey);
+        const scopedOrders = rawScopedStaff ? JSON.parse(rawScopedStaff) : [];
+        scopedOrders.unshift(staffOrder);
+        localStorage.setItem(scopedStaffKey, JSON.stringify(scopedOrders));
+
+        // Also mirror by restaurant ID if known from admin restaurants
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item: any) => item.slug === slug || item.id === slug);
+          if (r) {
+            localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.id}`, JSON.stringify(scopedOrders));
+          }
+        }
+
+        // If default demo restaurant, also write to the global key
+        if (isDefault) {
+          const storedStaff = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
+          const staffOrders = storedStaff ? JSON.parse(storedStaff) : [];
+          staffOrders.unshift(staffOrder);
+          localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(staffOrders));
+        }
+
+        // 2. Update scoped live table status so the scanned table becomes occupied in real time
+        const scopedLiveKey = `${DEMO_LIVE_TABLES_KEY}_${slug}`;
+        const rawScopedLive = localStorage.getItem(scopedLiveKey);
+        let liveTables = rawScopedLive ? JSON.parse(rawScopedLive) : [];
         let targetTbl = liveTables.find(
-          (t: any) => t.tableNumber === tableNumber || t.id === `tbl_${numeric}`
+          (t: any) => t.tableNumber === tableNumber || t.id === `tbl_${numeric}` || t.id === `tbl_${slug}_${numeric}`
         );
         if (!targetTbl) {
           targetTbl = {
-            id: `tbl_${numeric}`,
+            id: `tbl_${slug}_${numeric}`,
             tableNumber,
             capacity: 4,
             isActive: true,
@@ -703,9 +731,23 @@ export async function submitCustomerOrder(
           status: 'NEW',
           total,
           itemsCount: items.reduce((s, it) => s + it.quantity, 0),
+          customerName: payload.customerName || null,
+          customerPhone: payload.customerPhone || null,
         });
         targetTbl.estimatedTotal = (targetTbl.estimatedTotal || 0) + total;
-        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(liveTables));
+        localStorage.setItem(scopedLiveKey, JSON.stringify(liveTables));
+
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item: any) => item.slug === slug || item.id === slug);
+          if (r) {
+            localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`, JSON.stringify(liveTables));
+          }
+        }
+
+        if (isDefault) {
+          localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(liveTables));
+        }
       } catch {}
     }
 
@@ -717,6 +759,8 @@ export async function submitCustomerOrder(
       slug: payload.slug,
       tableToken: payload.tableToken,
       tableNumber,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
     });
 
     return {

@@ -64,9 +64,15 @@ export function KitchenTicketPrint({
         </span>
       </div>
 
-      <div style={{ fontSize: '11px', color: '#333', marginBottom: '8px' }}>
+      <div style={{ fontSize: '11px', color: '#333', marginBottom: '4px' }}>
         Time: {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ({new Date(order.createdAt).toLocaleDateString()})
       </div>
+
+      {(order.customerName || order.customerPhone) && (
+        <div style={{ fontSize: '12px', fontWeight: 'bold', marginBottom: '6px' }}>
+          GUEST: {order.customerName || 'Walk-in'}{order.customerPhone ? ` [${order.customerPhone}]` : ''}
+        </div>
+      )}
 
       <div style={{ borderBottom: '2px solid #000', marginBottom: '6px' }}></div>
 

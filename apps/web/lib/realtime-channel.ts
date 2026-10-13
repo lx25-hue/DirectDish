@@ -15,8 +15,11 @@ export interface RealtimeOrderEvent {
   tableToken?: string;
   tableNumber?: string;
   status?: string;
+  customerName?: string;
+  customerPhone?: string;
   reason?: string | null;
   sessionId?: string;
+  item?: any;
   timestamp?: number;
 }
 

@@ -31,6 +31,8 @@ export interface StaffOrder {
   subtotal: number;
   tax: number;
   total: number;
+  customerName?: string | null;
+  customerPhone?: string | null;
   customerNote?: string | null;
   rejectReason?: string | null;
   cancelledBy?: string | null;
@@ -50,6 +52,8 @@ export interface LiveTableOrder {
   status: string;
   total: number;
   itemsCount: number;
+  customerName?: string | null;
+  customerPhone?: string | null;
 }
 
 export interface LiveTableData {
@@ -150,9 +154,50 @@ async function staffFetch<T>(
 // ----------------------------------------------------
 const DEMO_STAFF_ORDERS_STORAGE_KEY = 'directdish_demo_staff_orders';
 
-export function getDemoStaffOrders(): StaffOrder[] {
+export function getActiveRestaurantId(): string {
+  if (typeof window === 'undefined') return 'bella-italia';
+  try {
+    const raw = localStorage.getItem('directdish_staff_session') || localStorage.getItem('tablepay_staff_session');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.user?.restaurantId) return parsed.user.restaurantId;
+    }
+  } catch {}
+  return 'bella-italia';
+}
+
+export function isDefaultDemoRestaurant(restaurantId?: string): boolean {
+  const id = (restaurantId || getActiveRestaurantId()).toLowerCase();
+  return id === 'bella-italia' || id === 'rest_bella_italia' || id === 'rest-1';
+}
+
+export function getDemoStaffOrders(restaurantId?: string): StaffOrder[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
     try {
+      if (!isDefault) {
+        // Read scoped orders for this newly created restaurant
+        const scoped = localStorage.getItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${targetId}`);
+        if (scoped) return JSON.parse(scoped);
+
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item) => item.id === targetId || item.slug === targetId);
+          if (r) {
+            const bySlug = localStorage.getItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.slug}`);
+            if (bySlug) return JSON.parse(bySlug);
+            const byId = localStorage.getItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.id}`);
+            if (byId) return JSON.parse(byId);
+          }
+        }
+
+        // Fresh newly registered restaurant has ZERO dummy orders
+        return [];
+      }
+
       const stored = localStorage.getItem(DEMO_STAFF_ORDERS_STORAGE_KEY);
       if (stored) {
         let orders: StaffOrder[] = JSON.parse(stored);
@@ -180,6 +225,8 @@ export function getDemoStaffOrders(): StaffOrder[] {
       }
     } catch {}
   }
+
+  if (!isDefault) return [];
 
   const now = Date.now();
   const initialDemoOrders: StaffOrder[] = [
@@ -508,7 +555,9 @@ export function updateDemoStaffOrderStatus(
   newStatus: StaffOrder['status'],
   reason?: string
 ): StaffOrder {
-  const current = getDemoStaffOrders();
+  const targetId = getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+  const current = getDemoStaffOrders(targetId);
   const idx = current.findIndex((o) => o.id === orderId);
   const now = new Date().toISOString();
 
@@ -524,7 +573,7 @@ export function updateDemoStaffOrderStatus(
   } else {
     targetOrder = {
       id: orderId,
-      restaurantId: 'rest_bella_italia',
+      restaurantId: targetId,
       tableId: 'tbl_1',
       sessionId: 'sess_1',
       orderNo: 999,
@@ -543,22 +592,46 @@ export function updateDemoStaffOrderStatus(
 
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(current));
+      if (!isDefault) {
+        localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${targetId}`, JSON.stringify(current));
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item) => item.id === targetId || item.slug === targetId);
+          if (r) {
+            localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.slug}`, JSON.stringify(current));
+            localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.id}`, JSON.stringify(current));
+          }
+        }
+      } else {
+        localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(current));
+      }
 
       // Also update the order status in live tables so /dashboard/tables reflects it in real time
-      const live = getDemoLiveTables();
+      const live = getDemoLiveTables(targetId);
       let liveUpdated = false;
       for (const tbl of live) {
         const orderInTable = tbl.orders.find((o) => o.id === orderId);
         if (orderInTable) {
           orderInTable.status = newStatus;
           liveUpdated = true;
-          // Note: If newStatus is 'SERVED', the order is marked served, but table is NOT cleared!
-          // Table only clears when payment is completed / session closed.
         }
       }
       if (liveUpdated) {
-        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+        if (!isDefault) {
+          localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(live));
+          const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+          if (adminRestsRaw) {
+            const list: any[] = JSON.parse(adminRestsRaw);
+            const r = list.find((item) => item.id === targetId || item.slug === targetId);
+            if (r) {
+              localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.slug}`, JSON.stringify(live));
+              localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`, JSON.stringify(live));
+            }
+          }
+        } else {
+          localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+        }
       }
 
       // Sync customer-facing order store (directdish_demo_orders) so diner screens update
@@ -655,13 +728,77 @@ export async function updateStaffOrderStatus(
 // ----------------------------------------------------
 const DEMO_LIVE_TABLES_KEY = 'directdish_demo_live_tables';
 
-export function getDemoLiveTables(): LiveTableData[] {
-  const staffTables = getDemoTables();
+export function getDemoLiveTables(restaurantId?: string): LiveTableData[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+  const staffTables = getDemoTables(targetId);
   const validTableIds = new Set(staffTables.map((t) => t.id));
 
   let storedLive: LiveTableData[] = [];
   if (typeof window !== 'undefined') {
     try {
+      if (!isDefault) {
+        const scoped = localStorage.getItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`);
+        if (scoped) {
+          storedLive = JSON.parse(scoped);
+        } else {
+          const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+          if (adminRestsRaw) {
+            const list: any[] = JSON.parse(adminRestsRaw);
+            const r = list.find((item) => item.id === targetId || item.slug === targetId);
+            if (r) {
+              const bySlug = localStorage.getItem(`${DEMO_LIVE_TABLES_KEY}_${r.slug}`);
+              if (bySlug) storedLive = JSON.parse(bySlug);
+              else {
+                const byId = localStorage.getItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`);
+                if (byId) storedLive = JSON.parse(byId);
+              }
+            }
+          }
+        }
+
+        // For a new restaurant, default is 100% BLANK / FREE tables (ZERO dummy sessions or orders)
+        if (storedLive.length === 0) {
+          storedLive = staffTables.map((t) => ({
+            id: t.id,
+            tableNumber: t.tableNumber,
+            capacity: t.capacity,
+            isActive: true,
+            isOccupied: false,
+            session: null,
+            orders: [],
+            estimatedTotal: 0,
+          }));
+          localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(storedLive));
+          return storedLive;
+        }
+
+        // Ensure alignment with staffTables
+        const liveMap = new Map(storedLive.map((t) => [t.id, t]));
+        return staffTables.map((st) => {
+          const existing = liveMap.get(st.id);
+          if (existing) {
+            return {
+              ...existing,
+              tableNumber: st.tableNumber,
+              capacity: st.capacity,
+              isActive: st.isActive,
+            };
+          }
+          return {
+            id: st.id,
+            tableNumber: st.tableNumber,
+            capacity: st.capacity,
+            isActive: st.isActive,
+            isOccupied: false,
+            session: null,
+            orders: [],
+            estimatedTotal: 0,
+          };
+        });
+      }
+
+      // Default demo restaurant (Bella Italia)
       const s = localStorage.getItem(DEMO_LIVE_TABLES_KEY);
       if (s) {
         storedLive = JSON.parse(s);
@@ -821,18 +958,33 @@ export async function closeTableSession(
     if (token?.startsWith('demo_') || String(err).includes('database') || String(err).includes('fetch') || String(err).includes('Failed to fetch')) {
       if (typeof window !== 'undefined') {
         try {
-          const live = getDemoLiveTables();
+          const targetId = getActiveRestaurantId();
+          const isDefault = isDefaultDemoRestaurant(targetId);
+          const live = getDemoLiveTables(targetId);
           const targetTable = live.find((t) => t.session?.id === sessionId);
           if (targetTable) {
             targetTable.isOccupied = false;
             targetTable.session = null;
             targetTable.orders = [];
             targetTable.estimatedTotal = 0;
-            localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+            if (!isDefault) {
+              localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(live));
+              const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+              if (adminRestsRaw) {
+                const list: any[] = JSON.parse(adminRestsRaw);
+                const r = list.find((item) => item.id === targetId || item.slug === targetId);
+                if (r) {
+                  localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.slug}`, JSON.stringify(live));
+                  localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`, JSON.stringify(live));
+                }
+              }
+            } else {
+              localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+            }
           }
 
           // Mark any corresponding demo orders as SERVED / Settled
-          const orders = getDemoStaffOrders();
+          const orders = getDemoStaffOrders(targetId);
           let ordersChanged = false;
           for (const ord of orders) {
             if (ord.sessionId === sessionId && ord.status !== 'SERVED') {
@@ -841,7 +993,20 @@ export async function closeTableSession(
             }
           }
           if (ordersChanged) {
-            localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+            if (!isDefault) {
+              localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${targetId}`, JSON.stringify(orders));
+              const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+              if (adminRestsRaw) {
+                const list: any[] = JSON.parse(adminRestsRaw);
+                const r = list.find((item) => item.id === targetId || item.slug === targetId);
+                if (r) {
+                  localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.slug}`, JSON.stringify(orders));
+                  localStorage.setItem(`${DEMO_STAFF_ORDERS_STORAGE_KEY}_${r.id}`, JSON.stringify(orders));
+                }
+              }
+            } else {
+              localStorage.setItem(DEMO_STAFF_ORDERS_STORAGE_KEY, JSON.stringify(orders));
+            }
           }
 
           broadcastRealtimeEvent({
@@ -863,14 +1028,29 @@ export async function clearLiveTable(
 ): Promise<void> {
   if (typeof window !== 'undefined') {
     try {
-      const live = getDemoLiveTables();
+      const targetId = getActiveRestaurantId();
+      const isDefault = isDefaultDemoRestaurant(targetId);
+      const live = getDemoLiveTables(targetId);
       const targetTable = live.find((t) => t.id === tableId);
       if (targetTable) {
         targetTable.isOccupied = false;
         targetTable.session = null;
         targetTable.orders = [];
         targetTable.estimatedTotal = 0;
-        localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+        if (!isDefault) {
+          localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(live));
+          const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+          if (adminRestsRaw) {
+            const list: any[] = JSON.parse(adminRestsRaw);
+            const r = list.find((item) => item.id === targetId || item.slug === targetId);
+            if (r) {
+              localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.slug}`, JSON.stringify(live));
+              localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`, JSON.stringify(live));
+            }
+          }
+        } else {
+          localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
+        }
       }
     } catch {}
   }
@@ -881,9 +1061,52 @@ export async function clearLiveTable(
 // ----------------------------------------------------
 const DEMO_TABLES_KEY = 'directdish_demo_manage_tables';
 
-export function getDemoTables(): StaffTable[] {
+export function getDemoTables(restaurantId?: string): StaffTable[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
     try {
+      if (!isDefault) {
+        const scoped = localStorage.getItem(`${DEMO_TABLES_KEY}_${targetId}`);
+        if (scoped) return JSON.parse(scoped);
+
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item) => item.id === targetId || item.slug === targetId);
+          if (r) {
+            const bySlug = localStorage.getItem(`${DEMO_TABLES_KEY}_${r.slug}`);
+            if (bySlug) return JSON.parse(bySlug);
+            const byId = localStorage.getItem(`${DEMO_TABLES_KEY}_${r.id}`);
+            if (byId) return JSON.parse(byId);
+
+            // Generate clean blank tables for this newly created restaurant!
+            const count = Number(r.tableCount) || 10;
+            const generated: StaffTable[] = Array.from({ length: count }, (_, i) => ({
+              id: `tbl_${r.slug}_${i + 1}`,
+              tableNumber: `Table ${i + 1}`,
+              capacity: 4,
+              isActive: true,
+              qrToken: `${r.slug}-table-${i + 1}`,
+            }));
+            localStorage.setItem(`${DEMO_TABLES_KEY}_${r.slug}`, JSON.stringify(generated));
+            localStorage.setItem(`${DEMO_TABLES_KEY}_${r.id}`, JSON.stringify(generated));
+            return generated;
+          }
+        }
+
+        // Fallback default 10 blank tables
+        const fallback: StaffTable[] = Array.from({ length: 10 }, (_, i) => ({
+          id: `tbl_${targetId}_${i + 1}`,
+          tableNumber: `Table ${i + 1}`,
+          capacity: 4,
+          isActive: true,
+          qrToken: `${targetId}-table-${i + 1}`,
+        }));
+        return fallback;
+      }
+
       const s = localStorage.getItem(DEMO_TABLES_KEY);
       if (s) {
         let parsed: StaffTable[] = JSON.parse(s);
@@ -905,6 +1128,7 @@ export function getDemoTables(): StaffTable[] {
       }
     } catch {}
   }
+
   const initial: StaffTable[] = [
     { id: 'tbl_1', tableNumber: 'Table 1', capacity: 4, isActive: true, qrToken: 'token_tbl_01_a9f3' },
     { id: 'tbl_2', tableNumber: 'Table 2', capacity: 2, isActive: true, qrToken: 'token_tbl_02_b8e2' },
@@ -918,9 +1142,25 @@ export function getDemoTables(): StaffTable[] {
   return initial;
 }
 
-export function saveDemoTables(tables: StaffTable[]) {
+export function saveDemoTables(tables: StaffTable[], restaurantId?: string) {
+  const targetId = restaurantId || getActiveRestaurantId();
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_TABLES_KEY, JSON.stringify(tables)); } catch {}
+    try {
+      if (!isDefaultDemoRestaurant(targetId)) {
+        localStorage.setItem(`${DEMO_TABLES_KEY}_${targetId}`, JSON.stringify(tables));
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item) => item.id === targetId || item.slug === targetId);
+          if (r) {
+            localStorage.setItem(`${DEMO_TABLES_KEY}_${r.slug}`, JSON.stringify(tables));
+            localStorage.setItem(`${DEMO_TABLES_KEY}_${r.id}`, JSON.stringify(tables));
+          }
+        }
+      } else {
+        localStorage.setItem(DEMO_TABLES_KEY, JSON.stringify(tables));
+      }
+    } catch {}
   }
 }
 

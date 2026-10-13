@@ -24,6 +24,8 @@ import {
   Flame,
   ChefHat,
   ConciergeBell,
+  User,
+  Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
@@ -353,7 +355,9 @@ export default function DashboardOrdersPage() {
         const tableMatch = (order.table?.tableNumber || '').toLowerCase().includes(q);
         const orderNoMatch = String(order.orderNo).includes(q);
         const itemMatch = order.items.some((it) => it.name.toLowerCase().includes(q));
-        if (!tableMatch && !orderNoMatch && !itemMatch) return false;
+        const nameMatch = (order.customerName || '').toLowerCase().includes(q);
+        const phoneMatch = (order.customerPhone || '').toLowerCase().includes(q);
+        if (!tableMatch && !orderNoMatch && !itemMatch && !nameMatch && !phoneMatch) return false;
       }
 
       return true;
@@ -895,6 +899,20 @@ function OrderCard({ order, onTransition, onReject, onPrint }: OrderCardProps) {
             <Clock className="w-3 h-3 flex-shrink-0" />
             <span>{elapsedText}</span>
           </div>
+
+          {(order.customerName || order.customerPhone) && (
+            <div className="flex items-center gap-1.5 mt-2 text-xs text-muted-foreground bg-muted/70 px-2 py-1 rounded-lg border border-border/70 max-w-fit">
+              <User className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="font-bold text-foreground truncate max-w-[120px]">{order.customerName || 'Guest'}</span>
+              {order.customerPhone && (
+                <>
+                  <span className="text-muted-foreground/60">•</span>
+                  <Phone className="w-3 h-3 text-muted-foreground shrink-0" />
+                  <span className="font-mono text-muted-foreground">{order.customerPhone}</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Estimated Total */}

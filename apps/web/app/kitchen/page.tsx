@@ -735,6 +735,14 @@ function KitchenDisplayContent() {
                           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mt-0.5 block">
                             TICKET {orderIdx + 1} OF {filteredOrders.length}
                           </span>
+                          {(order.customerName || order.customerPhone) && (
+                            <div className="flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+                              <span className="font-bold text-amber-300">👤 {order.customerName || 'Guest'}</span>
+                              {order.customerPhone && (
+                                <span className="text-slate-400 font-mono text-[11px]">({order.customerPhone})</span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {/* Live Timer Pill */}

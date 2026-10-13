@@ -86,6 +86,8 @@ export interface CreateOrderPayload {
   tableToken: string;
   items: OrderItemInput[];
   customerNote?: string;
+  customerName?: string;
+  customerPhone?: string;
   idempotencyKey: string;
 }
 
@@ -113,6 +115,8 @@ export interface TableSessionOrder {
   subtotal: number;
   tax: number;
   total: number;
+  customerName?: string | null;
+  customerPhone?: string | null;
   customerNote?: string | null;
   rejectReason?: string | null;
   cancelledBy?: string | null;

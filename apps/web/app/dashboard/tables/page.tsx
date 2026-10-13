@@ -22,6 +22,8 @@ import {
   CircleDot,
   AlertTriangle,
   ShieldCheck,
+  User,
+  Phone,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
@@ -266,6 +268,20 @@ function OrderRow({ order, canManage, onMarkServed, onCancel, isUpdating }: Orde
           <Money paise={order.total} />
         </span>
       </div>
+
+      {(order.customerName || order.customerPhone) && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-background/70 px-2 py-0.5 rounded-md border border-border/50">
+          <User className="w-3 h-3 text-primary shrink-0" />
+          <span className="font-semibold text-foreground truncate">{order.customerName || 'Guest'}</span>
+          {order.customerPhone && (
+            <>
+              <span>•</span>
+              <Phone className="w-2.5 h-2.5 shrink-0" />
+              <span className="font-mono">{order.customerPhone}</span>
+            </>
+          )}
+        </div>
+      )}
 
       {(canServe || canCancel) && (
         <div className="flex gap-2">
@@ -736,6 +752,24 @@ export default function DashboardTablesPage() {
                       <Users className="w-3 h-3" />
                       Cap. {selectedTable.capacity}
                     </span>
+                  </div>
+                )}
+
+                {selectedTable.orders?.some((o) => o.customerName || o.customerPhone) && (
+                  <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground mt-2 bg-muted/60 px-2.5 py-1.5 rounded-xl border border-border/60">
+                    <User className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span className="text-foreground">
+                      {selectedTable.orders.find((o) => o.customerName)?.customerName || 'Guest'}
+                    </span>
+                    {selectedTable.orders.find((o) => o.customerPhone)?.customerPhone && (
+                      <>
+                        <span>•</span>
+                        <Phone className="w-3 h-3 text-muted-foreground shrink-0" />
+                        <span className="font-mono text-muted-foreground">
+                          {selectedTable.orders.find((o) => o.customerPhone)?.customerPhone}
+                        </span>
+                      </>
+                    )}
                   </div>
                 )}
               </SheetHeader>
