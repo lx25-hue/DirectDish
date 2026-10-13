@@ -139,8 +139,8 @@ export default function DashboardOrdersPage() {
       return data;
     },
     enabled: !!token,
-    staleTime: 1000 * 30, // 30 seconds
-    refetchInterval: isSocketConnected ? false : 5000, // Polling fallback when disconnected
+    staleTime: 2000,
+    refetchInterval: 5000,
   });
 
   // 2. Realtime Socket.IO Connection & Catch-up

@@ -22,6 +22,7 @@ export interface StaffUser {
   role: UserRole;
   restaurantId?: string;
   restaurantName?: string;
+  restaurantSlug?: string;
 }
 
 export interface AuthTokens {

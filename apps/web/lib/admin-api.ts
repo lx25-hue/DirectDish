@@ -528,6 +528,7 @@ export async function impersonateAdminRestaurant(restaurantId: string): Promise<
           role: 'OWNER',
           restaurantId: rest.id,
           restaurantName: rest.name,
+          restaurantSlug: rest.slug || rest.id,
         },
       },
     };

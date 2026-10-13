@@ -232,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             role: data.user.role,
             restaurantId: data.user.restaurantId,
             restaurantName: data.user.restaurantName,
+            restaurantSlug: data.user.restaurantSlug || data.user.slug || data.user.restaurantId,
           };
 
           setToken(accessToken);
@@ -285,6 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 role: 'OWNER',
                 restaurantId: found.id,
                 restaurantName: found.name,
+                restaurantSlug: found.slug || found.id,
               };
               setToken(mockToken);
               setUser(staffUser);

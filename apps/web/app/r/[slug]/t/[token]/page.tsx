@@ -167,7 +167,21 @@ export default function CustomerMenuPage() {
 
   useEffect(() => {
     loadMenu();
-  }, [loadMenu]);
+
+    const menuSyncTimer = setInterval(() => {
+      if (slug && token) {
+        fetchPublicMenu(slug, token)
+          .then((data) => {
+            if (data && data.menu && data.menu.length > 0) {
+              setMenuData(data);
+            }
+          })
+          .catch(() => {});
+      }
+    }, 8000);
+
+    return () => clearInterval(menuSyncTimer);
+  }, [loadMenu, slug, token]);
 
   // 2. Fetch Active Table Orders
   const loadTableOrders = useCallback(async () => {

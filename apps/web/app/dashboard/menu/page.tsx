@@ -863,7 +863,26 @@ export default function DashboardMenuPage() {
     toast.success('Items reordered');
   };
 
-  const restaurantSlug = (user as { restaurantSlug?: string })?.restaurantSlug ?? 'demo';
+  const restaurantSlug = useMemo(() => {
+    if ((user as any)?.restaurantSlug && (user as any).restaurantSlug !== 'demo') {
+      return (user as any).restaurantSlug;
+    }
+    const targetId = user?.restaurantId;
+    if (targetId && targetId !== 'demo') {
+      if (typeof window !== 'undefined') {
+        try {
+          const stored = localStorage.getItem('directdish_demo_admin_restaurants');
+          if (stored) {
+            const list = JSON.parse(stored);
+            const found = list.find((r: any) => r.id === targetId || r.slug === targetId);
+            if (found?.slug) return found.slug;
+          }
+        } catch {}
+      }
+      return targetId.replace(/^rest[_-]/, '').toLowerCase();
+    }
+    return 'demo';
+  }, [user]);
 
   const filterChips: { value: ItemFilter; label: string }[] = [
     { value: 'all', label: 'All' },

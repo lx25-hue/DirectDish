@@ -117,7 +117,8 @@ export async function apiRequest<T>(
   timeoutMs = 12000,
   isStaffRoute = false
 ): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const isBrowser = typeof window !== 'undefined';
+  const url = isBrowser ? `/api${endpoint}` : `${API_BASE_URL}${endpoint}`;
   const tokens = getStoredTokens();
 
   const headers: Record<string, string> = {
@@ -465,8 +466,27 @@ export function resolveRestaurantMeta(slug: string): {
 export function resolvePublicMenuCategories(slug: string): ApiCategory[] {
   if (typeof window !== 'undefined') {
     try {
-      const storedCategories = localStorage.getItem(DEMO_CATEGORIES_KEY);
-      const storedItems = localStorage.getItem(DEMO_ITEMS_KEY);
+      const cleanSlug = (slug || 'demo').toLowerCase().trim();
+
+      // 1. Try tenant-scoped store first
+      let storedCategories = localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${cleanSlug}`);
+      let storedItems = localStorage.getItem(`${DEMO_ITEMS_KEY}_${cleanSlug}`);
+
+      if (!storedCategories || !storedItems) {
+        const adminRestsRaw = localStorage.getItem(DEMO_ADMIN_RESTAURANTS_KEY);
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item: any) => item.slug === cleanSlug || item.id === cleanSlug);
+          if (r) {
+            storedCategories = storedCategories || localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${r.id}`);
+            storedItems = storedItems || localStorage.getItem(`${DEMO_ITEMS_KEY}_${r.id}`);
+          }
+        }
+      }
+
+      // 2. Fall back to shared demo categories & items
+      if (!storedCategories) storedCategories = localStorage.getItem(DEMO_CATEGORIES_KEY);
+      if (!storedItems) storedItems = localStorage.getItem(DEMO_ITEMS_KEY);
 
       if (storedCategories && storedItems) {
         const categories = JSON.parse(storedCategories);

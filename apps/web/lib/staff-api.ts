@@ -126,21 +126,27 @@ async function staffFetch<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint}`;
+  const activeRestaurantId = getActiveRestaurantId();
+  const activeSlug = getActiveRestaurantSlug();
+  const isBrowser = typeof window !== 'undefined';
+  const url = isBrowser ? `/api${endpoint}` : `${API_BASE_URL}${endpoint}`;
+
   const res = await fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
+      'x-restaurant-id': activeRestaurantId,
+      'x-restaurant-slug': activeSlug,
       ...(options.headers || {}),
     },
   });
 
   const json = await res.json().catch(() => ({}));
 
-  if (!res.ok || json.status === 'error') {
-    const errorMsg = json.message || `Request failed with status ${res.status}`;
+  if (!res.ok || json.status === 'error' || json.success === false) {
+    const errorMsg = json.message || json.error || `Request failed with status ${res.status}`;
     throw new Error(errorMsg);
   }
 
@@ -161,6 +167,28 @@ export function getActiveRestaurantId(): string {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed.user?.restaurantId) return parsed.user.restaurantId;
+    }
+  } catch {}
+  return 'bella-italia';
+}
+
+export function getActiveRestaurantSlug(): string {
+  if (typeof window === 'undefined') return 'bella-italia';
+  try {
+    const raw = localStorage.getItem('directdish_staff_session') || localStorage.getItem('tablepay_staff_session');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.user?.restaurantSlug) return parsed.user.restaurantSlug;
+      const targetId = parsed.user?.restaurantId;
+      if (targetId) {
+        const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+        if (adminRestsRaw) {
+          const list: any[] = JSON.parse(adminRestsRaw);
+          const r = list.find((item) => item.id === targetId || item.slug === targetId);
+          if (r?.slug) return r.slug;
+        }
+        return targetId;
+      }
     }
   } catch {}
   return 'bella-italia';
@@ -1279,9 +1307,17 @@ export async function deactivateTable(
 const DEMO_CATEGORIES_KEY = 'directdish_demo_categories';
 const DEMO_ITEMS_KEY = 'directdish_demo_items';
 
-export function getDemoCategories(): StaffCategory[] {
+export function getDemoCategories(restaurantId?: string): StaffCategory[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const slug = getActiveRestaurantSlug();
+
   if (typeof window !== 'undefined') {
     try {
+      const scopedSlug = localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${slug}`);
+      if (scopedSlug) return JSON.parse(scopedSlug);
+      const scopedId = localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${targetId}`);
+      if (scopedId) return JSON.parse(scopedId);
+
       const s = localStorage.getItem(DEMO_CATEGORIES_KEY);
       if (s) return JSON.parse(s);
     } catch {}
@@ -1294,14 +1330,26 @@ export function getDemoCategories(): StaffCategory[] {
     { id: 'cat_drinks', name: 'Beverages', displayOrder: 4 },
   ];
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_CATEGORIES_KEY, JSON.stringify(initial)); } catch {}
+    try {
+      localStorage.setItem(DEMO_CATEGORIES_KEY, JSON.stringify(initial));
+      localStorage.setItem(`${DEMO_CATEGORIES_KEY}_${slug}`, JSON.stringify(initial));
+      localStorage.setItem(`${DEMO_CATEGORIES_KEY}_${targetId}`, JSON.stringify(initial));
+    } catch {}
   }
   return initial;
 }
 
-export function getDemoMenuItems(): StaffMenuItem[] {
+export function getDemoMenuItems(restaurantId?: string): StaffMenuItem[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const slug = getActiveRestaurantSlug();
+
   if (typeof window !== 'undefined') {
     try {
+      const scopedSlug = localStorage.getItem(`${DEMO_ITEMS_KEY}_${slug}`);
+      if (scopedSlug) return JSON.parse(scopedSlug);
+      const scopedId = localStorage.getItem(`${DEMO_ITEMS_KEY}_${targetId}`);
+      if (scopedId) return JSON.parse(scopedId);
+
       const s = localStorage.getItem(DEMO_ITEMS_KEY);
       if (s) return JSON.parse(s);
     } catch {}
@@ -1324,20 +1372,36 @@ export function getDemoMenuItems(): StaffMenuItem[] {
     { id: 'item_15', categoryId: 'cat_drinks', name: 'Fresh Lime Soda', description: 'Sparkling or still, salted or sweet — your choice.', price: 9000, displayOrder: 2, isAvailable: false, imageUrl: null },
   ];
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_ITEMS_KEY, JSON.stringify(initial)); } catch {}
+    try {
+      localStorage.setItem(DEMO_ITEMS_KEY, JSON.stringify(initial));
+      localStorage.setItem(`${DEMO_ITEMS_KEY}_${slug}`, JSON.stringify(initial));
+      localStorage.setItem(`${DEMO_ITEMS_KEY}_${targetId}`, JSON.stringify(initial));
+    } catch {}
   }
   return initial;
 }
 
-function saveDemoCategories(cats: StaffCategory[]) {
+export function saveDemoCategories(cats: StaffCategory[], restaurantId?: string) {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const slug = getActiveRestaurantSlug();
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_CATEGORIES_KEY, JSON.stringify(cats)); } catch {}
+    try {
+      localStorage.setItem(DEMO_CATEGORIES_KEY, JSON.stringify(cats));
+      localStorage.setItem(`${DEMO_CATEGORIES_KEY}_${slug}`, JSON.stringify(cats));
+      localStorage.setItem(`${DEMO_CATEGORIES_KEY}_${targetId}`, JSON.stringify(cats));
+    } catch {}
   }
 }
 
-function saveDemoItems(items: StaffMenuItem[]) {
+export function saveDemoItems(items: StaffMenuItem[], restaurantId?: string) {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const slug = getActiveRestaurantSlug();
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_ITEMS_KEY, JSON.stringify(items)); } catch {}
+    try {
+      localStorage.setItem(DEMO_ITEMS_KEY, JSON.stringify(items));
+      localStorage.setItem(`${DEMO_ITEMS_KEY}_${slug}`, JSON.stringify(items));
+      localStorage.setItem(`${DEMO_ITEMS_KEY}_${targetId}`, JSON.stringify(items));
+    } catch {}
   }
 }
 
@@ -1429,7 +1493,7 @@ export async function fetchMenuItems(token: string): Promise<StaffMenuItem[]> {
   }
 }
 
-export function createMenuItem(
+export async function createMenuItem(
   token: string,
   item: {
     categoryId: string;
@@ -1442,12 +1506,19 @@ export function createMenuItem(
     isVeg?: boolean;
   }
 ): Promise<StaffMenuItem> {
+  const slug = getActiveRestaurantSlug();
   try {
-    const res = staffFetch<StaffMenuItem>(token, '/menu/items', {
+    const created = await staffFetch<StaffMenuItem>(token, '/menu/items', {
       method: 'POST',
       body: JSON.stringify(item),
     });
-    return res;
+    if (created) {
+      const items = getDemoMenuItems();
+      items.push(created);
+      saveDemoItems(items);
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: created });
+      return created;
+    }
   } catch (err) {
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems();
@@ -1463,11 +1534,13 @@ export function createMenuItem(
       };
       items.push(newItem);
       saveDemoItems(items);
-      broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: newItem });
-      return Promise.resolve(newItem);
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: newItem });
+      return newItem;
     }
     throw err;
   }
+  const fallback = getDemoMenuItems()[0];
+  return fallback;
 }
 
 export async function updateMenuItem(
@@ -1484,11 +1557,24 @@ export async function updateMenuItem(
     isVeg?: boolean;
   }
 ): Promise<StaffMenuItem> {
+  const slug = getActiveRestaurantSlug();
   try {
-    return await staffFetch<StaffMenuItem>(token, `/menu/items/${id}`, {
+    const updated = await staffFetch<StaffMenuItem>(token, `/menu/items/${id}`, {
       method: 'PUT',
       body: JSON.stringify(item),
     });
+    if (updated) {
+      const items = getDemoMenuItems();
+      const idx = items.findIndex((i) => i.id === id);
+      if (idx >= 0) {
+        items[idx] = { ...items[idx], ...updated };
+      } else {
+        items.push(updated);
+      }
+      saveDemoItems(items);
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: updated });
+      return updated;
+    }
   } catch (err) {
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems();
@@ -1496,25 +1582,32 @@ export async function updateMenuItem(
       if (idx >= 0) {
         items[idx] = { ...items[idx], ...item };
         saveDemoItems(items);
-        broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: items[idx] });
+        broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: items[idx] });
         return items[idx];
       }
       throw new Error('Item not found');
     }
     throw err;
   }
+  const items = getDemoMenuItems();
+  return items.find((i) => i.id === id) || items[0];
 }
 
 export async function deleteMenuItem(token: string, id: string): Promise<{ success: boolean }> {
+  const slug = getActiveRestaurantSlug();
   try {
-    return await staffFetch<{ success: boolean }>(token, `/menu/items/${id}`, {
+    const res = await staffFetch<{ success: boolean }>(token, `/menu/items/${id}`, {
       method: 'DELETE',
     });
+    const items = getDemoMenuItems().filter(i => i.id !== id);
+    saveDemoItems(items);
+    broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: { id, deleted: true } });
+    return res;
   } catch (err) {
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems().filter(i => i.id !== id);
       saveDemoItems(items);
-      broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: { id, deleted: true } });
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: { id, deleted: true } });
       return { success: true };
     }
     throw err;
@@ -1525,10 +1618,22 @@ export async function toggleMenuItemAvailability(
   token: string,
   id: string
 ): Promise<StaffMenuItem> {
+  const slug = getActiveRestaurantSlug();
   try {
-    return await staffFetch<StaffMenuItem>(token, `/menu/items/${id}/availability`, {
+    const items = getDemoMenuItems();
+    const curr = items.find((i) => i.id === id);
+    const newAvail = curr ? !curr.isAvailable : true;
+    const updated = await staffFetch<StaffMenuItem>(token, `/menu/items/${id}/availability`, {
       method: 'PATCH',
+      body: JSON.stringify({ isAvailable: newAvail }),
     });
+    if (updated) {
+      const idx = items.findIndex((i) => i.id === id);
+      if (idx >= 0) items[idx] = { ...items[idx], ...updated };
+      saveDemoItems(items);
+      broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: updated });
+      return updated;
+    }
   } catch (err) {
     if (isDemoError(err, token)) {
       const items = getDemoMenuItems();
@@ -1536,13 +1641,15 @@ export async function toggleMenuItemAvailability(
       if (idx >= 0) {
         items[idx] = { ...items[idx], isAvailable: !items[idx].isAvailable };
         saveDemoItems(items);
-        broadcastRealtimeEvent({ type: 'MENU_UPDATED', item: items[idx] });
+        broadcastRealtimeEvent({ type: 'MENU_UPDATED', slug, item: items[idx] });
         return items[idx];
       }
       throw new Error('Item not found');
     }
     throw err;
   }
+  const items = getDemoMenuItems();
+  return items.find((i) => i.id === id) || items[0];
 }
 
 // ----------------------------------------------------

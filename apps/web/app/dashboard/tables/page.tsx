@@ -342,8 +342,8 @@ export default function DashboardTablesPage() {
     queryKey: ['live-tables'],
     queryFn: () => fetchLiveTables(token ?? ''),
     enabled: !!token,
-    refetchInterval: isSocketConnected ? false : 5000,
-    staleTime: 10_000,
+    refetchInterval: 5000,
+    staleTime: 2000,
   });
 
   // ── Socket.IO realtime ──
