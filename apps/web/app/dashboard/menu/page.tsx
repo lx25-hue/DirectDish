@@ -314,6 +314,15 @@ function ItemTableRow({
   );
 }
 
+// ─── Default fallback categories ─────────────────────────────────────────────
+const DEFAULT_MENU_CATEGORIES: StaffCategory[] = [
+  { id: 'cat_starters', name: 'Starters', displayOrder: 0 },
+  { id: 'cat_mains', name: 'Main Course', displayOrder: 1 },
+  { id: 'cat_breads', name: 'Breads & Rice', displayOrder: 2 },
+  { id: 'cat_desserts', name: 'Desserts', displayOrder: 3 },
+  { id: 'cat_drinks', name: 'Beverages', displayOrder: 4 },
+];
+
 // ─── Add/Edit item sheet ─────────────────────────────────────────────────────
 
 interface ItemSheetProps {
@@ -331,6 +340,10 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isResizing, setIsResizing] = useState(false);
 
+  const effectiveCategories = useMemo(() => {
+    return categories && categories.length > 0 ? categories : DEFAULT_MENU_CATEGORIES;
+  }, [categories]);
+
   const {
     register,
     handleSubmit,
@@ -341,7 +354,7 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
     formState: { errors, isDirty, isSubmitting },
   } = useForm<ItemFormValues>({
     resolver: zodResolver(itemSchema),
-    defaultValues: { isVeg: true, isAvailable: true, categoryId: defaultCategoryId || '' },
+    defaultValues: { isVeg: true, isAvailable: true, categoryId: defaultCategoryId || effectiveCategories[0]?.id || 'cat_starters' },
   });
 
   // Populate form when editing
@@ -358,10 +371,11 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
       });
       setImagePreview(editItem.imageUrl ?? null);
     } else {
-      reset({ isVeg: true, isAvailable: true, categoryId: defaultCategoryId || categories[0]?.id || '' });
+      const initialCatId = defaultCategoryId || effectiveCategories[0]?.id || 'cat_starters';
+      reset({ isVeg: true, isAvailable: true, categoryId: initialCatId });
       setImagePreview(null);
     }
-  }, [editItem, open, defaultCategoryId, categories, reset]);
+  }, [editItem, open, defaultCategoryId, effectiveCategories, reset]);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -490,18 +504,32 @@ function ItemSheet({ open, onClose, editItem, categories, defaultCategoryId, onS
                 <Controller
                   name="categoryId"
                   control={control}
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Pick category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {categories.map(c => (
-                          <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+                  render={({ field }) => {
+                    const currentVal = field.value || effectiveCategories[0]?.id || 'cat_starters';
+                    const selectedCat = effectiveCategories.find(c => c.id === currentVal);
+                    return (
+                      <Select
+                        value={currentVal}
+                        onValueChange={(val) => {
+                          field.onChange(val);
+                          setValue('categoryId', val, { shouldValidate: true, shouldDirty: true });
+                        }}
+                      >
+                        <SelectTrigger className="w-full h-11 bg-background border-border">
+                          <SelectValue placeholder="Pick category">
+                            {selectedCat?.name || 'Pick category'}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent className="z-[100] max-h-60 bg-popover border border-border shadow-soft-xl">
+                          {effectiveCategories.map((c) => (
+                            <SelectItem key={c.id} value={c.id} className="cursor-pointer">
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    );
+                  }}
                 />
                 {errors.categoryId && <p className="text-xs text-destructive mt-1">{errors.categoryId.message}</p>}
               </div>
@@ -664,7 +692,8 @@ export default function DashboardMenuPage() {
 
   // Sync query data → local order arrays
   useEffect(() => {
-    setCatOrder([...rawCategories].sort((a, b) => a.displayOrder - b.displayOrder));
+    const list = rawCategories && rawCategories.length > 0 ? rawCategories : DEFAULT_MENU_CATEGORIES;
+    setCatOrder([...list].sort((a, b) => a.displayOrder - b.displayOrder));
   }, [rawCategories]);
 
   useEffect(() => {

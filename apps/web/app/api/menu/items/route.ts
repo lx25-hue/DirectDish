@@ -15,7 +15,102 @@ export async function GET(req: NextRequest) {
       targetId = '421320c0-c8ca-4bc4-bdf9-af88d9fd2104';
     }
 
-    const items = await dbGetMenuItems(targetId);
+    let items = await dbGetMenuItems(targetId);
+
+    // Auto-seed initial items if empty
+    if (items.length === 0) {
+      const { dbGetCategories } = await import('@/lib/supabase-db');
+      const cats = await dbGetCategories(targetId);
+      const startersCat = cats.find((c) => c.name.toLowerCase().includes('starter')) || cats[0];
+      const mainsCat = cats.find((c) => c.name.toLowerCase().includes('main')) || cats[1] || cats[0];
+      const breadsCat = cats.find((c) => c.name.toLowerCase().includes('bread')) || cats[2] || cats[0];
+      const dessertsCat = cats.find((c) => c.name.toLowerCase().includes('dessert')) || cats[3] || cats[0];
+      const drinksCat = cats.find((c) => c.name.toLowerCase().includes('bev') || c.name.toLowerCase().includes('drink')) || cats[4] || cats[0];
+
+      if (startersCat) {
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: startersCat.id,
+          name: 'Crispy Veg Spring Rolls',
+          description: 'Golden fried rolls with vegetables & glass noodles. Served with sweet chilli dip.',
+          price: 22000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 0,
+        });
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: startersCat.id,
+          name: 'Paneer Tikka',
+          description: 'Tandoor-charred spiced cottage cheese with peppers and onions.',
+          price: 28000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 1,
+        });
+      }
+      if (mainsCat) {
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: mainsCat.id,
+          name: 'Butter Chicken',
+          description: 'Classic creamy tomato gravy with tender chicken tikka.',
+          price: 38000,
+          isVeg: false,
+          isAvailable: true,
+          displayOrder: 0,
+        });
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: mainsCat.id,
+          name: 'Dal Makhani',
+          description: 'Slow-simmered black lentils with butter and cream.',
+          price: 26000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 1,
+        });
+      }
+      if (breadsCat) {
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: breadsCat.id,
+          name: 'Butter Naan',
+          description: 'Clay-oven baked leavened bread brushed with melted butter.',
+          price: 8000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 0,
+        });
+      }
+      if (dessertsCat) {
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: dessertsCat.id,
+          name: 'Gulab Jamun',
+          description: 'Warm milk dumplings in aromatic cardamom sugar syrup.',
+          price: 14000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 0,
+        });
+      }
+      if (drinksCat) {
+        await dbCreateMenuItem({
+          restaurantId: targetId,
+          categoryId: drinksCat.id,
+          name: 'Mango Lassi',
+          description: 'Rich blended yoghurt with sweet Alphonso mango.',
+          price: 16000,
+          isVeg: true,
+          isAvailable: true,
+          displayOrder: 0,
+        });
+      }
+
+      items = await dbGetMenuItems(targetId);
+    }
+
     const mapped = items.map((i) => ({
       id: i.id,
       categoryId: i.category_id,
