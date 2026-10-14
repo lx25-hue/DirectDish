@@ -23,6 +23,7 @@ import {
   Shield,
   Layers,
   History,
+  Receipt,
 } from 'lucide-react';
 import { useAuth, UserRole } from '@/lib/auth';
 import { ConnectionIndicator } from '@/components/ui-kit/ConnectionIndicator';
@@ -55,6 +56,12 @@ const ALL_NAV_ITEMS: NavItem[] = [
     name: 'Orders',
     href: '/dashboard/orders',
     icon: ClipboardList,
+    roles: ['OWNER', 'MANAGER', 'WAITER'],
+  },
+  {
+    name: 'Billing',
+    href: '/dashboard/billing',
+    icon: Receipt,
     roles: ['OWNER', 'MANAGER', 'WAITER'],
   },
   {
