@@ -1396,12 +1396,21 @@ export function getDemoCategories(restaurantId?: string): StaffCategory[] {
   if (typeof window !== 'undefined') {
     try {
       const scopedSlug = localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${slug}`);
-      if (scopedSlug) return JSON.parse(scopedSlug);
+      if (scopedSlug) {
+        const parsed = JSON.parse(scopedSlug);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
       const scopedId = localStorage.getItem(`${DEMO_CATEGORIES_KEY}_${targetId}`);
-      if (scopedId) return JSON.parse(scopedId);
+      if (scopedId) {
+        const parsed = JSON.parse(scopedId);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
 
       const s = localStorage.getItem(DEMO_CATEGORIES_KEY);
-      if (s) return JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
     } catch {}
   }
   const initial: StaffCategory[] = [
@@ -1428,12 +1437,21 @@ export function getDemoMenuItems(restaurantId?: string): StaffMenuItem[] {
   if (typeof window !== 'undefined') {
     try {
       const scopedSlug = localStorage.getItem(`${DEMO_ITEMS_KEY}_${slug}`);
-      if (scopedSlug) return JSON.parse(scopedSlug);
+      if (scopedSlug) {
+        const parsed = JSON.parse(scopedSlug);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
       const scopedId = localStorage.getItem(`${DEMO_ITEMS_KEY}_${targetId}`);
-      if (scopedId) return JSON.parse(scopedId);
+      if (scopedId) {
+        const parsed = JSON.parse(scopedId);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
 
       const s = localStorage.getItem(DEMO_ITEMS_KEY);
-      if (s) return JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
     } catch {}
   }
   const initial: StaffMenuItem[] = [

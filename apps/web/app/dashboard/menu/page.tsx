@@ -45,10 +45,12 @@ import {
   StaffCategory,
   StaffMenuItem,
   fetchCategories,
+  getDemoCategories,
   createCategory,
   updateCategory,
   deleteCategory,
   fetchMenuItems,
+  getDemoMenuItems,
   createMenuItem,
   updateMenuItem,
   deleteMenuItem,
@@ -634,9 +636,9 @@ export default function DashboardMenuPage() {
   const { token, user } = useAuth();
   const queryClient = useQueryClient();
 
-  // Layout state
+  // Layout state — default to showing 'all' items listed on this restaurant
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
-  const [selectedCatId, setSelectedCatId] = useState<string | null>(null);
+  const [selectedCatId, setSelectedCatId] = useState<string | null>('all');
   const [search, setSearch] = useState('');
   const [itemFilter, setItemFilter] = useState<ItemFilter>('all');
 
@@ -691,22 +693,16 @@ export default function DashboardMenuPage() {
   const isLoading = catsLoading || itemsLoading;
   const isError = catsError || itemsError;
 
-  // Sync query data → local order arrays
+  // Sync query data → local order arrays (guaranteeing non-empty catalog)
   useEffect(() => {
-    const list = rawCategories && rawCategories.length > 0 ? rawCategories : DEFAULT_MENU_CATEGORIES;
+    const list = rawCategories && rawCategories.length > 0 ? rawCategories : getDemoCategories();
     setCatOrder([...list].sort((a, b) => a.displayOrder - b.displayOrder));
   }, [rawCategories]);
 
   useEffect(() => {
-    setItemOrder([...rawItems].sort((a, b) => a.displayOrder - b.displayOrder));
+    const items = rawItems && rawItems.length > 0 ? rawItems : getDemoMenuItems();
+    setItemOrder([...items].sort((a, b) => a.displayOrder - b.displayOrder));
   }, [rawItems]);
-
-  // Auto-select first category
-  useEffect(() => {
-    if (catOrder.length > 0 && !selectedCatId) {
-      setSelectedCatId(catOrder[0].id);
-    }
-  }, [catOrder, selectedCatId]);
 
   const refetchAll = useCallback(() => {
     refetchCats();
@@ -715,10 +711,10 @@ export default function DashboardMenuPage() {
     queryClient.invalidateQueries({ queryKey: ['staff-items'] });
   }, [refetchCats, refetchItems, queryClient]);
 
-  // ── Filtered items for selected category ──
+  // ── Filtered items: when 'all' or null, displays ALL items listed for this restaurant ──
   const categoryItems = useMemo(() => {
     return itemOrder.filter(item => {
-      if (selectedCatId && item.categoryId !== selectedCatId) return false;
+      if (selectedCatId && selectedCatId !== 'all' && item.categoryId !== selectedCatId) return false;
       if (search && !item.name.toLowerCase().includes(search.toLowerCase()) &&
           !item.description?.toLowerCase().includes(search.toLowerCase())) return false;
       if (itemFilter === 'available' && !item.isAvailable) return false;
@@ -731,9 +727,9 @@ export default function DashboardMenuPage() {
   // ── Item counts per category ──
   const itemCountByCat = useMemo(() => {
     const map: Record<string, number> = {};
-    rawItems.forEach(i => { map[i.categoryId] = (map[i.categoryId] || 0) + 1; });
+    itemOrder.forEach(i => { map[i.categoryId] = (map[i.categoryId] || 0) + 1; });
     return map;
-  }, [rawItems]);
+  }, [itemOrder]);
 
   // ── Mutations ──
   const saveCatOrder = useCallback(async (ordered: StaffCategory[]) => {
@@ -1041,6 +1037,30 @@ export default function DashboardMenuPage() {
 
             {/* Category list — horizontal scroll on mobile, vertical on md+ */}
             <div className="flex md:flex-col gap-1 p-2 overflow-x-auto md:overflow-x-visible md:overflow-y-auto flex-1">
+              {/* All Items Button (Default Selected) */}
+              <button
+                className={cn(
+                  'group flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition whitespace-nowrap md:whitespace-normal shrink-0 md:shrink font-semibold text-left',
+                  selectedCatId === 'all' || !selectedCatId
+                    ? 'bg-primary text-primary-foreground shadow-soft-xs'
+                    : 'hover:bg-muted text-foreground'
+                )}
+                onClick={() => { setSelectedCatId('all'); setSelectedIds(new Set()); }}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-sm flex-1 truncate">All Items</span>
+                <span
+                  className={cn(
+                    'text-[11px] font-bold shrink-0 px-1.5 py-0.5 rounded-full',
+                    selectedCatId === 'all' || !selectedCatId
+                      ? 'bg-white/20 text-white'
+                      : 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {itemOrder.length}
+                </span>
+              </button>
+
               {catOrder.map(cat => (
                 <div
                   key={cat.id}
@@ -1200,7 +1220,7 @@ export default function DashboardMenuPage() {
         onClose={() => { setShowItemSheet(false); setEditingItem(null); }}
         editItem={editingItem}
         categories={catOrder}
-        defaultCategoryId={selectedCatId ?? undefined}
+        defaultCategoryId={selectedCatId && selectedCatId !== 'all' ? selectedCatId : catOrder[0]?.id || 'cat_starters'}
         onSaved={refetchAll}
         token={token ?? ''}
       />
