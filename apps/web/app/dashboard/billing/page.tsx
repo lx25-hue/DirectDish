@@ -371,9 +371,30 @@ export default function BillingPage() {
     }
   };
 
-  // Print thermal bill
-  const handlePrint = () => {
+  // Restaurant name for invoice header (particular restaurant only)
+  const restaurantName = useMemo(() => {
+    return (user?.restaurantName || settings?.restaurantName || 'RESTAURANT').trim();
+  }, [user, settings]);
+
+  // Print thermal bill, reset bill and change to menu view
+  const handlePrint = (shouldReset = true) => {
+    if (billItems.length === 0 && !settledBillData) {
+      toast.error('No items to print.');
+      return;
+    }
+
+    // Trigger browser print
     window.print();
+
+    if (shouldReset) {
+      // Proper reset and change directly to menu view
+      setTimeout(() => {
+        handleResetBill();
+        setBillingMode('TAKEAWAY'); // Change immediately to menu view
+        setIsSuccessModalOpen(false);
+        toast.success('Receipt sent to printer! Switched to menu for next order.');
+      }, 400);
+    }
   };
 
   // Filtered menu items
@@ -1033,66 +1054,164 @@ export default function BillingPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ─── Hidden Thermal Printable Receipt (visible only in @media print) ─── */}
-      <div className="hidden print:block print:w-80 print:mx-auto print:font-mono print:text-black print:text-xs print:p-4">
-        <div className="text-center space-y-1 pb-3 border-b border-dashed border-black">
-          <h2 className="text-base font-black uppercase">
-            {settings?.restaurantName || 'DIRECTDISH RESTAURANT'}
-          </h2>
-          <p className="text-[10px]">Dining & Counter Invoice</p>
-          <p className="text-[10px]">
-            {invoiceNumber} • {new Date().toLocaleDateString('en-IN')}
-          </p>
-          <p className="text-[10px]">
-            Table: {selectedTable ? selectedTable.tableNumber : 'Takeaway'}
-          </p>
+      {/* ─── Dedicated 80mm Thermal Printable Receipt (Visible only during print) ─── */}
+      <div id="thermal-receipt-print-portal" className="hidden print:block">
+        <style>{`
+          @media print {
+            body * {
+              visibility: hidden !important;
+            }
+            #thermal-receipt-print-portal,
+            #thermal-receipt-print-portal * {
+              visibility: visible !important;
+            }
+            #thermal-receipt-print-portal {
+              position: fixed !important;
+              left: 0 !important;
+              top: 0 !important;
+              width: 76mm !important;
+              max-width: 80mm !important;
+              margin: 0 !important;
+              padding: 4mm 3mm !important;
+              background: #fff !important;
+              color: #000 !important;
+              font-family: 'Courier New', Courier, monospace, monospace !important;
+              font-size: 12px !important;
+              line-height: 1.35 !important;
+              display: block !important;
+              z-index: 9999999 !important;
+            }
+            @page {
+              size: 80mm auto;
+              margin: 0mm;
+            }
+          }
+        `}</style>
+
+        {/* RESTAURANT NAME ONLY ON TOP */}
+        <div style={{ textAlign: 'center', marginBottom: '8px' }}>
+          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: '0 0 3px 0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            {restaurantName.toUpperCase()}
+          </h1>
+          <div style={{ fontSize: '11px', fontWeight: 'bold', letterSpacing: '1px', textTransform: 'uppercase' }}>
+            TAX INVOICE / DINING RECEIPT
+          </div>
+          <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
         </div>
 
-        <div className="py-2 border-b border-dashed border-black space-y-1">
-          <div className="flex justify-between font-bold text-[11px]">
-            <span>Item</span>
-            <span>Qty x Rate = Amt</span>
+        {/* METADATA */}
+        <div style={{ fontSize: '11px', marginBottom: '6px', lineHeight: '1.4' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Bill No: {settledBillData?.invoiceNumber || invoiceNumber}</span>
+            <span>Table: {settledBillData?.tableName || (selectedTable ? selectedTable.tableNumber : 'Takeaway')}</span>
           </div>
-          {billItems.map((item) => (
-            <div key={item.id} className="flex justify-between text-[10px]">
-              <span className="truncate pr-2">{item.name}</span>
-              <span className="whitespace-nowrap">
-                {item.quantity} x ₹{(item.pricePaise / 100).toFixed(0)} = ₹{((item.pricePaise * item.quantity) / 100).toFixed(0)}
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Date: {settledBillData?.timestamp || new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+            <span>Cashier: {settledBillData?.cashier || (user?.name || 'Staff')}</span>
+          </div>
+        </div>
+
+        <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
+
+        {/* ITEMIZED TABLE */}
+        <div style={{ fontSize: '11px', marginBottom: '6px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginBottom: '4px' }}>
+            <span style={{ flex: 1 }}>ITEM</span>
+            <span style={{ width: '35px', textAlign: 'center' }}>QTY</span>
+            <span style={{ width: '55px', textAlign: 'right' }}>RATE</span>
+            <span style={{ width: '60px', textAlign: 'right' }}>AMT</span>
+          </div>
+          <div style={{ borderBottom: '1px dotted #000', marginBottom: '4px' }} />
+
+          {(settledBillData?.items || billItems).map((item: any, i: number) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: '4px' }}>
+                {item.name} {item.isCustom ? '(*)' : ''}
+              </span>
+              <span style={{ width: '35px', textAlign: 'center' }}>{item.quantity}</span>
+              <span style={{ width: '55px', textAlign: 'right' }}>₹{(item.pricePaise / 100).toFixed(0)}</span>
+              <span style={{ width: '60px', textAlign: 'right', fontWeight: 'bold' }}>
+                ₹{((item.pricePaise * item.quantity) / 100).toFixed(0)}
               </span>
             </div>
           ))}
         </div>
 
-        <div className="py-2 border-b border-dashed border-black space-y-1 text-[11px]">
-          <div className="flex justify-between">
+        <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
+
+        {/* FINANCIAL TOTALS */}
+        <div style={{ fontSize: '11px', lineHeight: '1.4' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Subtotal:</span>
-            <span>₹{(calculations.subtotalPaise / 100).toFixed(2)}</span>
+            <span>₹{((settledBillData?.subtotalPaise ?? calculations.subtotalPaise) / 100).toFixed(2)}</span>
           </div>
-          {calculations.discountPaise > 0 && (
-            <div className="flex justify-between">
+
+          {(settledBillData?.discountPaise ?? calculations.discountPaise) > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
               <span>Discount:</span>
-              <span>-₹{(calculations.discountPaise / 100).toFixed(2)}</span>
+              <span>-₹{((settledBillData?.discountPaise ?? calculations.discountPaise) / 100).toFixed(2)}</span>
             </div>
           )}
+
           {applyGst && (
-            <div className="flex justify-between">
-              <span>GST (5%):</span>
-              <span>₹{(calculations.totalTaxPaise / 100).toFixed(2)}</span>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>CGST (2.5%):</span>
+                <span>₹{((settledBillData?.cgstPaise ?? calculations.cgstPaise) / 100).toFixed(2)}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>SGST (2.5%):</span>
+                <span>₹{((settledBillData?.sgstPaise ?? calculations.sgstPaise) / 100).toFixed(2)}</span>
+              </div>
+            </>
+          )}
+
+          {(settledBillData?.roundOffPaise ?? calculations.roundOffPaise) !== 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Round Off:</span>
+              <span>
+                {(settledBillData?.roundOffPaise ?? calculations.roundOffPaise) > 0 ? '+' : ''}
+                ₹{((settledBillData?.roundOffPaise ?? calculations.roundOffPaise) / 100).toFixed(2)}
+              </span>
             </div>
           )}
-          <div className="flex justify-between font-black text-sm pt-1 border-t border-black">
-            <span>GRAND TOTAL:</span>
-            <span>₹{calculations.grandTotalRupees}</span>
+
+          <div style={{ borderBottom: '1px solid #000', margin: '4px 0' }} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '900', margin: '4px 0' }}>
+            <span>TOTAL AMOUNT:</span>
+            <span>₹{(settledBillData?.grandTotalRupees ?? calculations.grandTotalRupees).toLocaleString('en-IN')}</span>
           </div>
-          <div className="flex justify-between text-[10px]">
-            <span>Payment:</span>
-            <span>{paymentMethod}</span>
+
+          <div style={{ borderBottom: '1px dashed #000', margin: '4px 0' }} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Payment Mode:</span>
+            <span style={{ fontWeight: 'bold' }}>
+              {(settledBillData?.paymentMethod || paymentMethod)} (PAID)
+            </span>
           </div>
+
+          {(settledBillData?.paymentMethod || paymentMethod) === 'CASH' && (settledBillData?.tenderedRupees || calculations.tenderedRupees) > 0 && (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Amount Tendered:</span>
+                <span>₹{settledBillData?.tenderedRupees || calculations.tenderedRupees}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                <span>Change Returned:</span>
+                <span>₹{settledBillData?.changeDueRupees || calculations.changeDueRupees}</span>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="text-center pt-3 text-[10px] space-y-0.5">
-          <p>Thank you for dining with us!</p>
-          <p>Please visit again.</p>
+        <div style={{ borderBottom: '1px dashed #000', margin: '8px 0' }} />
+
+        {/* RECEIPT FOOTER */}
+        <div style={{ textAlign: 'center', fontSize: '11px', marginTop: '6px', lineHeight: '1.4' }}>
+          <div style={{ fontWeight: 'bold' }}>Thank you for dining with us!</div>
+          <div>Please visit again!</div>
         </div>
       </div>
     </div>
