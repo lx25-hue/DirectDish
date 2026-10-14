@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Receipt,
   Plus,
@@ -11,35 +11,26 @@ import {
   Printer,
   CheckCircle2,
   Calculator,
-  Percent,
   CreditCard,
   QrCode,
   Banknote,
   RefreshCw,
-  AlertCircle,
   UtensilsCrossed,
   Clock,
-  User,
   Sparkles,
   X,
-  FileText,
-  Check,
   ShoppingBag,
-  ArrowRight,
-  Split,
-  ChevronDown,
-  Layers,
+  Check,
+  Hash,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import {
-  fetchLiveTables,
   fetchStaffOrders,
   fetchMenuItems,
   fetchRestaurantSettings,
   closeTableSession,
   markStaffOrderPaid,
-  LiveTableData,
   StaffOrder,
   StaffMenuItem,
   RestaurantSettingsData,
@@ -67,20 +58,32 @@ interface BillItem {
   notes?: string;
 }
 
-type PaymentMethod = 'CASH' | 'UPI' | 'CARD' | 'SPLIT';
+type PaymentMethod = 'CASH' | 'UPI' | 'CARD';
 
 export default function BillingPage() {
   const { user, token } = useAuth();
   const queryClient = useQueryClient();
+  const [isMounted, setIsMounted] = useState(false);
 
-  // Mode: 'DINE_IN' | 'TAKEAWAY'
-  const [billingMode, setBillingMode] = useState<'DINE_IN' | 'TAKEAWAY'>('DINE_IN');
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  // Mode: 'ACTIVE_ORDERS' | 'TAKEAWAY'
+  const [billingMode, setBillingMode] = useState<'ACTIVE_ORDERS' | 'TAKEAWAY'>('ACTIVE_ORDERS');
+
+  // Currently selected active order tracking
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedOrderNo, setSelectedOrderNo] = useState<number | null>(null);
+  const [selectedTableName, setSelectedTableName] = useState<string>('');
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+
+  // Deciphered / Settled order IDs (cleared from active section only after bill is generated & printed)
+  const [decipheredOrderIds, setDecipheredOrderIds] = useState<Set<string>>(new Set());
 
   // Active Bill State
   const [billItems, setBillItems] = useState<BillItem[]>([]);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
 
   // Discount & Tax
@@ -91,7 +94,6 @@ export default function BillingPage() {
   // Payment
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [cashTendered, setCashTendered] = useState<string>('');
-  const [upiRefNote, setUpiRefNote] = useState<string>('');
 
   // Search & Custom Item Dialog
   const [menuSearch, setMenuSearch] = useState('');
@@ -104,27 +106,19 @@ export default function BillingPage() {
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [settledBillData, setSettledBillData] = useState<any>(null);
 
-  // Initialize random Invoice Number
+  // Initialize Invoice Number
   useEffect(() => {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
     setInvoiceNumber(`INV-${dateStr}-${randomSuffix}`);
   }, []);
 
-  // Fetch Tables
-  const { data: tables = [], isLoading: isLoadingTables, refetch: refetchTables } = useQuery<LiveTableData[]>({
-    queryKey: ['billing-tables'],
-    queryFn: () => fetchLiveTables(token ?? ''),
-    enabled: !!token,
-    refetchInterval: 10000,
-  });
-
-  // Fetch Orders
-  const { data: orders = [], isLoading: isLoadingOrders } = useQuery<StaffOrder[]>({
+  // Fetch Live Orders
+  const { data: orders = [], isLoading: isLoadingOrders, refetch: refetchOrders } = useQuery<StaffOrder[]>({
     queryKey: ['billing-orders'],
     queryFn: () => fetchStaffOrders(token ?? ''),
     enabled: !!token,
-    refetchInterval: 10000,
+    refetchInterval: 6000,
   });
 
   // Fetch Menu Items
@@ -141,50 +135,43 @@ export default function BillingPage() {
     enabled: !!token,
   });
 
-  // Current selected table
-  const selectedTable = useMemo(() => {
-    return tables.find((t) => t.id === selectedTableId) || null;
-  }, [tables, selectedTableId]);
+  // Restaurant name for header (Particular restaurant name only)
+  const restaurantName = useMemo(() => {
+    return (user?.restaurantName || settings?.restaurantName || 'RESTAURANT').trim();
+  }, [user, settings]);
 
-  // Load items when a table is selected
-  const handleSelectTable = (table: LiveTableData) => {
-    setSelectedTableId(table.id);
-    setBillingMode('DINE_IN');
+  // Active (unbilled / pending) orders arranged with unique order code
+  const activeOrders = useMemo(() => {
+    return orders
+      .filter((o) => {
+        const isNotCancelled = o.status !== 'REJECTED' && o.status !== 'CANCELLED';
+        const isUnpaid = !o.isPaid;
+        const notDeciphered = !decipheredOrderIds.has(o.id);
+        return isNotCancelled && isUnpaid && notDeciphered;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [orders, decipheredOrderIds]);
 
-    // Find all active orders for this table
-    const tableOrders = orders.filter((o) => {
-      const isMatch = (o.table?.id === table.id || o.tableId === table.id);
-      const isNotCancelled = o.status !== 'REJECTED' && o.status !== 'CANCELLED';
-      return isMatch && isNotCancelled;
-    });
+  // When cashier clicks directly on an Order Code:
+  const handleSelectOrder = (order: StaffOrder) => {
+    setSelectedOrderId(order.id);
+    setSelectedOrderNo(order.orderNo);
+    setSelectedTableName(order.table?.tableNumber || 'Table');
+    setSelectedTableId(order.table?.id || order.tableId || null);
+    setSelectedSessionId(order.sessionId || null);
+    setBillingMode('ACTIVE_ORDERS');
 
-    // Aggregate items
-    const aggregatedItems: Record<string, BillItem> = {};
-    tableOrders.forEach((order) => {
-      order.items.forEach((item) => {
-        const key = `${item.name}-${item.price}`;
-        if (aggregatedItems[key]) {
-          aggregatedItems[key].quantity += item.quantity;
-        } else {
-          aggregatedItems[key] = {
-            id: item.id || `item-${Math.random()}`,
-            name: item.name,
-            pricePaise: item.price,
-            quantity: item.quantity,
-            notes: item.notes || undefined,
-          };
-        }
-      });
-    });
+    // Aggregate items directly into bill
+    const items: BillItem[] = order.items.map((item) => ({
+      id: item.id || `order-item-${Math.random()}`,
+      name: item.name,
+      pricePaise: item.price,
+      quantity: item.quantity,
+      notes: item.notes || undefined,
+    }));
 
-    const itemsArray = Object.values(aggregatedItems);
-    setBillItems(itemsArray);
-
-    if (itemsArray.length > 0) {
-      toast.success(`Loaded ${itemsArray.length} items from ${table.tableNumber}`);
-    } else {
-      toast.info(`${table.tableNumber} has no active kitchen orders. You can add items manually.`);
-    }
+    setBillItems(items);
+    toast.success(`Loaded Order Code #${order.orderNo} (${order.table?.tableNumber || 'Table'})`);
   };
 
   // Add Item from Live Menu
@@ -262,19 +249,22 @@ export default function BillingPage() {
     setBillItems((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Clear Bill
+  // Clear / Reset Bill
   const handleResetBill = () => {
     setBillItems([]);
+    setSelectedOrderId(null);
+    setSelectedOrderNo(null);
+    setSelectedTableName('');
     setSelectedTableId(null);
+    setSelectedSessionId(null);
     setDiscountValue(0);
     setCashTendered('');
-    setUpiRefNote('');
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
     setInvoiceNumber(`INV-${dateStr}-${randomSuffix}`);
   };
 
-  // Calculations
+  // Financial Calculations
   const calculations = useMemo(() => {
     const subtotalPaise = billItems.reduce((acc, item) => acc + item.pricePaise * item.quantity, 0);
 
@@ -298,12 +288,12 @@ export default function BillingPage() {
 
     const rawTotalPaise = netBeforeTaxPaise + totalTaxPaise;
 
-    // Standard Indian restaurant round off to nearest ₹
+    // Standard Indian restaurant round-off
     const grandTotalRupees = Math.round(rawTotalPaise / 100);
     const grandTotalPaise = grandTotalRupees * 100;
     const roundOffPaise = grandTotalPaise - rawTotalPaise;
 
-    // Cash Change
+    // Cash Change calculation
     const tenderedRupees = parseFloat(cashTendered) || 0;
     const changeDueRupees = Math.max(0, tenderedRupees - grandTotalRupees);
 
@@ -324,26 +314,21 @@ export default function BillingPage() {
     };
   }, [billItems, discountType, discountValue, applyGst, settings, cashTendered]);
 
-  // Settle Bill & Close Session
+  // Settle Bill (Prepares bill snapshot)
   const handleSettleBill = async () => {
     if (billItems.length === 0) {
       toast.error('Cannot settle an empty bill. Add items first.');
       return;
     }
 
-    if (paymentMethod === 'CASH') {
-      if (calculations.tenderedRupees < calculations.grandTotalRupees && calculations.tenderedRupees > 0) {
-        toast.warning('Tendered cash is less than the grand total amount.');
-      }
-    }
-
     const billSnapshot = {
+      orderId: selectedOrderId,
+      orderNo: selectedOrderNo,
       invoiceNumber,
-      tableName: selectedTable ? selectedTable.tableNumber : 'Takeaway / Quick Bill',
+      tableName: selectedTableName || (selectedOrderNo ? `Order #${selectedOrderNo}` : 'Takeaway / Quick Bill'),
       items: [...billItems],
       ...calculations,
       paymentMethod,
-      customerName: customerName.trim() || 'Guest',
       timestamp: new Date().toLocaleString('en-IN', {
         dateStyle: 'medium',
         timeStyle: 'short',
@@ -351,58 +336,90 @@ export default function BillingPage() {
       cashier: user?.name || 'Counter Staff',
     };
 
-    try {
-      // If table session is open, close it
-      if (selectedTable && selectedTable.session?.id && token) {
-        await closeTableSession(token, selectedTable.id, selectedTable.session.id);
-        toast.success(`${selectedTable.tableNumber} session closed! Table is now vacant.`);
-      }
-
-      setSettledBillData(billSnapshot);
-      setIsSuccessModalOpen(true);
-      queryClient.invalidateQueries({ queryKey: ['billing-tables'] });
-      queryClient.invalidateQueries({ queryKey: ['billing-orders'] });
-      queryClient.invalidateQueries({ queryKey: ['staff-tables'] });
-    } catch (err: any) {
-      // Even if network fails, allow counter settlement
-      setSettledBillData(billSnapshot);
-      setIsSuccessModalOpen(true);
-      toast.success('Bill generated successfully.');
-    }
+    setSettledBillData(billSnapshot);
+    setIsSuccessModalOpen(true);
   };
 
-  // Restaurant name for invoice header (particular restaurant only)
-  const restaurantName = useMemo(() => {
-    return (user?.restaurantName || settings?.restaurantName || 'RESTAURANT').trim();
-  }, [user, settings]);
-
-  // Print thermal bill, reset bill and change to menu view
+  // Print Receipt & Decipher Order Code
   const handlePrint = (shouldReset = true) => {
     if (billItems.length === 0 && !settledBillData) {
       toast.error('No items to print.');
       return;
     }
 
-    // Trigger browser print
+    // 1. Trigger Print Dialog
     window.print();
 
+    // 2. AFTER printing is done: Decipher (remove) the code from active orders and reset
     if (shouldReset) {
-      // Proper reset and change directly to menu view
+      const orderIdToDecipher = selectedOrderId || settledBillData?.orderId;
+      const tableIdToClose = selectedTableId;
+      const sessionIdToClose = selectedSessionId;
+
+      if (orderIdToDecipher) {
+        setDecipheredOrderIds((prev) => new Set(prev).add(orderIdToDecipher));
+        if (token) {
+          markStaffOrderPaid(token, orderIdToDecipher, tableIdToClose || undefined).catch(() => {});
+        }
+      }
+
+      if (tableIdToClose && sessionIdToClose && token) {
+        closeTableSession(token, tableIdToClose, sessionIdToClose).catch(() => {});
+      }
+
       setTimeout(() => {
         handleResetBill();
-        setBillingMode('TAKEAWAY'); // Change immediately to menu view
+        setBillingMode('TAKEAWAY'); // Change to menu view
         setIsSuccessModalOpen(false);
-        toast.success('Receipt sent to printer! Switched to menu for next order.');
-      }, 400);
+        queryClient.invalidateQueries({ queryKey: ['billing-orders'] });
+        queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
+        queryClient.invalidateQueries({ queryKey: ['staff-tables'] });
+        toast.success('Receipt printed! Order code deciphered and cleared.');
+      }, 300);
     }
   };
 
-  // Filtered menu items
+  // Filtered menu items for quick add
   const filteredMenuItems = useMemo(() => {
     if (!menuSearch.trim()) return menuItems.slice(0, 8);
     const q = menuSearch.toLowerCase();
     return menuItems.filter((i) => i.name.toLowerCase().includes(q)).slice(0, 10);
   }, [menuItems, menuSearch]);
+
+  // Printable receipt snapshot data
+  const receiptData = useMemo(() => {
+    return {
+      restaurantName,
+      invoiceNumber: settledBillData?.invoiceNumber || invoiceNumber,
+      tableName:
+        settledBillData?.tableName ||
+        (selectedOrderNo ? `Order #${selectedOrderNo} (${selectedTableName})` : selectedTableName || 'Takeaway'),
+      dateStr:
+        settledBillData?.timestamp ||
+        new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+      cashier: settledBillData?.cashier || (user?.name || 'Staff'),
+      items: settledBillData?.items || billItems,
+      subtotalPaise: settledBillData?.subtotalPaise ?? calculations.subtotalPaise,
+      discountPaise: settledBillData?.discountPaise ?? calculations.discountPaise,
+      cgstPaise: settledBillData?.cgstPaise ?? calculations.cgstPaise,
+      sgstPaise: settledBillData?.sgstPaise ?? calculations.sgstPaise,
+      roundOffPaise: settledBillData?.roundOffPaise ?? calculations.roundOffPaise,
+      grandTotalRupees: settledBillData?.grandTotalRupees ?? calculations.grandTotalRupees,
+      paymentMethod: settledBillData?.paymentMethod || paymentMethod,
+      tenderedRupees: settledBillData?.tenderedRupees || calculations.tenderedRupees,
+      changeDueRupees: settledBillData?.changeDueRupees || calculations.changeDueRupees,
+    };
+  }, [
+    settledBillData,
+    invoiceNumber,
+    selectedOrderNo,
+    selectedTableName,
+    user,
+    billItems,
+    calculations,
+    paymentMethod,
+    restaurantName,
+  ]);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
@@ -417,11 +434,11 @@ export default function BillingPage() {
               Billing & Counter POS
             </h1>
             <Badge variant="outline" className="border-primary/30 text-primary font-bold text-xs uppercase">
-              Live Terminal
+              Terminal
             </Badge>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            Generate invoices, add custom items, apply discounts, and settle tables directly.
+            Click any active order code to generate and print invoice. Settling deciphers the code automatically.
           </p>
         </div>
 
@@ -450,28 +467,28 @@ export default function BillingPage() {
 
       {/* ─── Main POS Layout (2 Columns) ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ─── Left Panel: Table Picker & Quick Menu Add (5 Cols) ─── */}
+        {/* ─── Left Panel: Active Order Codes & Quick Menu Add (5 Cols) ─── */}
         <div className="lg:col-span-5 space-y-5">
-          {/* Billing Mode Switcher */}
+          {/* Mode Switcher */}
           <div className="p-1 rounded-xl bg-card border border-border flex items-center shadow-soft-xs">
             <button
-              onClick={() => {
-                setBillingMode('DINE_IN');
-              }}
+              onClick={() => setBillingMode('ACTIVE_ORDERS')}
               className={cn(
                 'flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5',
-                billingMode === 'DINE_IN'
+                billingMode === 'ACTIVE_ORDERS'
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <UtensilsCrossed className="w-3.5 h-3.5" />
-              Dine-In Tables
+              <Hash className="w-3.5 h-3.5" />
+              Active Orders ({activeOrders.length})
             </button>
             <button
               onClick={() => {
                 setBillingMode('TAKEAWAY');
-                setSelectedTableId(null);
+                setSelectedOrderId(null);
+                setSelectedOrderNo(null);
+                setSelectedTableName('');
               }}
               className={cn(
                 'flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5',
@@ -481,68 +498,93 @@ export default function BillingPage() {
               )}
             >
               <ShoppingBag className="w-3.5 h-3.5" />
-              Takeaway / Walk-In
+              Takeaway / Menu
             </button>
           </div>
 
-          {/* Dine-In Tables Selector */}
-          {billingMode === 'DINE_IN' && (
+          {/* ACTIVE ORDER CODES SUBSECTION (Replaced Select Occupied Table) */}
+          {billingMode === 'ACTIVE_ORDERS' && (
             <div className="bg-card border border-border rounded-2xl p-4 shadow-soft-xs space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground uppercase tracking-wider">
-                  Select Occupied Table
+                <span className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <Hash className="w-3.5 h-3.5 text-primary" />
+                  Active Order Codes
                 </span>
-                <span className="text-[11px] text-muted-foreground">
-                  {tables.filter((t) => t.isOccupied).length} active tables
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  {activeOrders.length} pending billing
                 </span>
               </div>
 
-              {isLoadingTables ? (
-                <div className="grid grid-cols-3 gap-2 animate-pulse">
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <div key={n} className="h-16 rounded-xl bg-muted" />
+              {isLoadingOrders ? (
+                <div className="space-y-2 animate-pulse">
+                  {[1, 2, 3].map((n) => (
+                    <div key={n} className="h-14 rounded-xl bg-muted" />
                   ))}
                 </div>
-              ) : tables.length === 0 ? (
-                <div className="text-center py-6 text-xs text-muted-foreground">
-                  No tables configured yet.
+              ) : activeOrders.length === 0 ? (
+                <div className="text-center py-8 text-xs text-muted-foreground border border-dashed border-border rounded-xl p-4">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto mb-1.5 opacity-80" />
+                  <span className="font-bold text-foreground block">All Orders Billed!</span>
+                  <span>New kitchen orders will automatically show up here with their order codes.</span>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                  {tables.map((table) => {
-                    const isSelected = selectedTableId === table.id;
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {activeOrders.map((order) => {
+                    const isSelected = selectedOrderId === order.id;
                     return (
                       <button
-                        key={table.id}
-                        onClick={() => handleSelectTable(table)}
+                        key={order.id}
+                        onClick={() => handleSelectOrder(order)}
                         className={cn(
-                          'p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all relative',
+                          'w-full p-3 rounded-xl border text-left flex items-center justify-between transition-all group',
                           isSelected
                             ? 'border-primary bg-primary/10 shadow-sm'
-                            : table.isOccupied
-                            ? 'border-amber-500/40 bg-amber-500/5 hover:border-amber-500'
-                            : 'border-border bg-card/50 hover:border-muted-foreground/30 opacity-70'
+                            : 'border-border bg-background hover:border-primary/60 hover:bg-card'
                         )}
                       >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="font-bold text-xs text-foreground">
-                            {table.tableNumber}
-                          </span>
-                          <span
+                        <div className="flex items-center gap-3">
+                          <div
                             className={cn(
-                              'w-2 h-2 rounded-full',
-                              table.isOccupied ? 'bg-amber-500 animate-pulse' : 'bg-muted-foreground/30'
+                              'w-10 h-10 rounded-xl flex flex-col items-center justify-center font-black text-xs transition-colors',
+                              isSelected
+                                ? 'bg-primary text-primary-foreground'
+                                : 'bg-muted text-foreground group-hover:bg-primary/20 group-hover:text-primary'
                             )}
-                          />
+                          >
+                            <span className="text-[9px] uppercase font-bold opacity-70">CODE</span>
+                            <span>#{order.orderNo}</span>
+                          </div>
+
+                          <div>
+                            <div className="font-bold text-xs text-foreground flex items-center gap-2">
+                              <span>{order.table?.tableNumber || 'Table'}</span>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  'text-[9px] px-1.5 py-0 uppercase font-bold',
+                                  order.status === 'READY'
+                                    ? 'border-emerald-500 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                    : order.status === 'PREPARING'
+                                    ? 'border-amber-500 text-amber-600 dark:text-amber-400 bg-amber-500/10'
+                                    : 'border-border text-muted-foreground'
+                                )}
+                              >
+                                {order.status}
+                              </Badge>
+                            </div>
+                            <div className="text-[11px] text-muted-foreground mt-0.5">
+                              {order.items.length} items • {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-2 text-[10px] font-semibold text-muted-foreground">
-                          {table.isOccupied ? (
-                            <span className="text-amber-600 dark:text-amber-400 font-bold">
-                              {table.session?.ordersCount || 1} Orders
-                            </span>
-                          ) : (
-                            'Vacant'
-                          )}
+
+                        <div className="text-right">
+                          <span className="font-black text-xs text-foreground block">
+                            <Money paise={order.total} />
+                          </span>
+                          <span className="text-[10px] text-primary font-bold group-hover:underline">
+                            {isSelected ? 'Loaded' : 'Load Bill ➔'}
+                          </span>
                         </div>
                       </button>
                     );
@@ -588,7 +630,7 @@ export default function BillingPage() {
             </div>
 
             {/* Menu Items Grid */}
-            <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
               {filteredMenuItems.map((item) => (
                 <button
                   key={item.id}
@@ -619,16 +661,18 @@ export default function BillingPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-base sm:text-lg font-black text-foreground">
-                  {selectedTable ? `Table: ${selectedTable.tableNumber}` : 'Takeaway / Direct Bill'}
+                  {selectedOrderNo
+                    ? `Order Code #${selectedOrderNo} (${selectedTableName})`
+                    : selectedTableName || 'Takeaway / Quick Bill'}
                 </span>
                 <Badge variant="outline" className="text-[10px] font-mono border-border">
                   {invoiceNumber}
                 </Badge>
               </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-                <span>Cashier: {user?.name || 'Staff'}</span>
+                <span>Restaurant: {restaurantName}</span>
                 <span>•</span>
-                <span>{new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</span>
+                <span>Cashier: {user?.name || 'Staff'}</span>
               </div>
             </div>
 
@@ -651,7 +695,7 @@ export default function BillingPage() {
               <div>
                 <h4 className="text-sm font-bold text-foreground">No items on this bill</h4>
                 <p className="text-xs text-muted-foreground mt-0.5 max-w-xs">
-                  Select an active dining table or add items from the menu on the left to begin billing.
+                  Click on an active order code on the left or add menu items to generate a bill.
                 </p>
               </div>
             </div>
@@ -901,7 +945,7 @@ export default function BillingPage() {
               <div className="grid grid-cols-2 gap-3 pt-3">
                 <Button
                   variant="outline"
-                  onClick={handlePrint}
+                  onClick={() => handlePrint(true)}
                   disabled={billItems.length === 0}
                   className="font-bold text-xs h-11 rounded-xl border-border"
                 >
@@ -916,7 +960,7 @@ export default function BillingPage() {
                   className="font-bold text-xs h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                 >
                   <CheckCircle2 className="w-4 h-4 mr-2" />
-                  Settle & Close Bill
+                  Settle Bill
                 </Button>
               </div>
             </div>
@@ -998,21 +1042,21 @@ export default function BillingPage() {
 
             <div>
               <DialogTitle className="text-lg font-black text-foreground">
-                Payment Settled Successfully!
+                Bill Ready for Settle!
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-1">
-                Invoice {settledBillData?.invoiceNumber} marked as PAID.
+                Invoice {settledBillData?.invoiceNumber} prepared. Print receipt to complete and decipher code.
               </DialogDescription>
             </div>
 
             {settledBillData && (
               <div className="w-full p-4 rounded-xl bg-background border border-border text-left text-xs space-y-2 font-mono">
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Table / Order:</span>
+                  <span>Order / Table:</span>
                   <span className="font-bold text-foreground">{settledBillData.tableName}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground">
-                  <span>Amount Paid:</span>
+                  <span>Total Payable:</span>
                   <span className="font-bold text-emerald-600 text-sm">
                     ₹{settledBillData.grandTotalRupees.toLocaleString('en-IN')}
                   </span>
@@ -1032,188 +1076,158 @@ export default function BillingPage() {
 
             <div className="flex gap-2 w-full pt-2">
               <Button
-                variant="outline"
-                onClick={handlePrint}
-                className="flex-1 text-xs font-bold rounded-xl"
+                variant="default"
+                onClick={() => handlePrint(true)}
+                className="flex-1 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 <Printer className="w-4 h-4 mr-1.5" />
-                Print Invoice
-              </Button>
-              <Button
-                variant="default"
-                onClick={() => {
-                  setIsSuccessModalOpen(false);
-                  handleResetBill();
-                }}
-                className="flex-1 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90"
-              >
-                Next Bill
+                Print & Decipher Code
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* ─── Dedicated 80mm Thermal Printable Receipt (Visible only during print) ─── */}
-      <div id="thermal-receipt-print-portal" className="hidden print:block">
-        <style>{`
-          @media print {
-            body * {
-              visibility: hidden !important;
-            }
-            #thermal-receipt-print-portal,
-            #thermal-receipt-print-portal * {
-              visibility: visible !important;
-            }
-            #thermal-receipt-print-portal {
-              position: fixed !important;
-              left: 0 !important;
-              top: 0 !important;
-              width: 76mm !important;
-              max-width: 80mm !important;
-              margin: 0 !important;
-              padding: 4mm 3mm !important;
-              background: #fff !important;
-              color: #000 !important;
-              font-family: 'Courier New', Courier, monospace, monospace !important;
-              font-size: 12px !important;
-              line-height: 1.35 !important;
-              display: block !important;
-              z-index: 9999999 !important;
-            }
-            @page {
-              size: 80mm auto;
-              margin: 0mm;
-            }
-          }
-        `}</style>
-
-        {/* RESTAURANT NAME ONLY ON TOP */}
-        <div style={{ textAlign: 'center', marginBottom: '8px' }}>
-          <h1 style={{ fontSize: '18px', fontWeight: '900', margin: '0 0 3px 0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-            {restaurantName.toUpperCase()}
-          </h1>
-          <div style={{ fontSize: '11px', fontWeight: 'bold', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            TAX INVOICE / DINING RECEIPT
-          </div>
-          <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
-        </div>
-
-        {/* METADATA */}
-        <div style={{ fontSize: '11px', marginBottom: '6px', lineHeight: '1.4' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Bill No: {settledBillData?.invoiceNumber || invoiceNumber}</span>
-            <span>Table: {settledBillData?.tableName || (selectedTable ? selectedTable.tableNumber : 'Takeaway')}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Date: {settledBillData?.timestamp || new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-            <span>Cashier: {settledBillData?.cashier || (user?.name || 'Staff')}</span>
-          </div>
-        </div>
-
-        <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
-
-        {/* ITEMIZED TABLE */}
-        <div style={{ fontSize: '11px', marginBottom: '6px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginBottom: '4px' }}>
-            <span style={{ flex: 1 }}>ITEM</span>
-            <span style={{ width: '35px', textAlign: 'center' }}>QTY</span>
-            <span style={{ width: '55px', textAlign: 'right' }}>RATE</span>
-            <span style={{ width: '60px', textAlign: 'right' }}>AMT</span>
-          </div>
-          <div style={{ borderBottom: '1px dotted #000', marginBottom: '4px' }} />
-
-          {(settledBillData?.items || billItems).map((item: any, i: number) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
-              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: '4px' }}>
-                {item.name} {item.isCustom ? '(*)' : ''}
-              </span>
-              <span style={{ width: '35px', textAlign: 'center' }}>{item.quantity}</span>
-              <span style={{ width: '55px', textAlign: 'right' }}>₹{(item.pricePaise / 100).toFixed(0)}</span>
-              <span style={{ width: '60px', textAlign: 'right', fontWeight: 'bold' }}>
-                ₹{((item.pricePaise * item.quantity) / 100).toFixed(0)}
-              </span>
+      {/* ─── DEDICATED 80MM THERMAL RECEIPT PORTAL (Appended to document.body for strictly 1-page print) ─── */}
+      {isMounted &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="thermal-receipt-print-portal">
+            {/* Header: Particular Restaurant Name Only */}
+            <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: '900',
+                  margin: '0 0 2px 0',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.5px',
+                  lineHeight: '1.2',
+                }}
+              >
+                {receiptData.restaurantName.toUpperCase()}
+              </div>
+              <div style={{ fontSize: '10px', fontWeight: 'bold', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+                TAX INVOICE / DINING RECEIPT
+              </div>
+              <div style={{ borderBottom: '1px dashed #000', margin: '4px 0' }} />
             </div>
-          ))}
-        </div>
 
-        <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
-
-        {/* FINANCIAL TOTALS */}
-        <div style={{ fontSize: '11px', lineHeight: '1.4' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Subtotal:</span>
-            <span>₹{((settledBillData?.subtotalPaise ?? calculations.subtotalPaise) / 100).toFixed(2)}</span>
-          </div>
-
-          {(settledBillData?.discountPaise ?? calculations.discountPaise) > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-              <span>Discount:</span>
-              <span>-₹{((settledBillData?.discountPaise ?? calculations.discountPaise) / 100).toFixed(2)}</span>
-            </div>
-          )}
-
-          {applyGst && (
-            <>
+            {/* Metadata */}
+            <div style={{ fontSize: '10px', marginBottom: '4px', lineHeight: '1.3' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>CGST (2.5%):</span>
-                <span>₹{((settledBillData?.cgstPaise ?? calculations.cgstPaise) / 100).toFixed(2)}</span>
+                <span>Bill: {receiptData.invoiceNumber}</span>
+                <span style={{ fontWeight: 'bold' }}>{receiptData.tableName}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>SGST (2.5%):</span>
-                <span>₹{((settledBillData?.sgstPaise ?? calculations.sgstPaise) / 100).toFixed(2)}</span>
+                <span>Date: {receiptData.dateStr}</span>
+                <span>Staff: {receiptData.cashier}</span>
               </div>
-            </>
-          )}
-
-          {(settledBillData?.roundOffPaise ?? calculations.roundOffPaise) !== 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Round Off:</span>
-              <span>
-                {(settledBillData?.roundOffPaise ?? calculations.roundOffPaise) > 0 ? '+' : ''}
-                ₹{((settledBillData?.roundOffPaise ?? calculations.roundOffPaise) / 100).toFixed(2)}
-              </span>
             </div>
-          )}
 
-          <div style={{ borderBottom: '1px solid #000', margin: '4px 0' }} />
+            <div style={{ borderBottom: '1px dashed #000', margin: '4px 0' }} />
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '14px', fontWeight: '900', margin: '4px 0' }}>
-            <span>TOTAL AMOUNT:</span>
-            <span>₹{(settledBillData?.grandTotalRupees ?? calculations.grandTotalRupees).toLocaleString('en-IN')}</span>
-          </div>
+            {/* Itemized Table */}
+            <div style={{ fontSize: '10px', marginBottom: '4px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginBottom: '3px' }}>
+                <span style={{ flex: 1 }}>ITEM</span>
+                <span style={{ width: '30px', textAlign: 'center' }}>QTY</span>
+                <span style={{ width: '48px', textAlign: 'right' }}>RATE</span>
+                <span style={{ width: '52px', textAlign: 'right' }}>AMT</span>
+              </div>
+              <div style={{ borderBottom: '1px dotted #000', marginBottom: '3px' }} />
 
-          <div style={{ borderBottom: '1px dashed #000', margin: '4px 0' }} />
+              {receiptData.items.map((item: any, i: number) => (
+                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2.5px' }}>
+                  <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', paddingRight: '4px' }}>
+                    {item.name} {item.isCustom ? '(*)' : ''}
+                  </span>
+                  <span style={{ width: '30px', textAlign: 'center' }}>{item.quantity}</span>
+                  <span style={{ width: '48px', textAlign: 'right' }}>₹{(item.pricePaise / 100).toFixed(0)}</span>
+                  <span style={{ width: '52px', textAlign: 'right', fontWeight: 'bold' }}>
+                    ₹{((item.pricePaise * item.quantity) / 100).toFixed(0)}
+                  </span>
+                </div>
+              ))}
+            </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Payment Mode:</span>
-            <span style={{ fontWeight: 'bold' }}>
-              {(settledBillData?.paymentMethod || paymentMethod)} (PAID)
-            </span>
-          </div>
+            <div style={{ borderBottom: '1px dashed #000', margin: '4px 0' }} />
 
-          {(settledBillData?.paymentMethod || paymentMethod) === 'CASH' && (settledBillData?.tenderedRupees || calculations.tenderedRupees) > 0 && (
-            <>
+            {/* Financial Totals */}
+            <div style={{ fontSize: '10px', lineHeight: '1.3' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Amount Tendered:</span>
-                <span>₹{settledBillData?.tenderedRupees || calculations.tenderedRupees}</span>
+                <span>Subtotal:</span>
+                <span>₹{(receiptData.subtotalPaise / 100).toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                <span>Change Returned:</span>
-                <span>₹{settledBillData?.changeDueRupees || calculations.changeDueRupees}</span>
+
+              {receiptData.discountPaise > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                  <span>Discount:</span>
+                  <span>-₹{(receiptData.discountPaise / 100).toFixed(2)}</span>
+                </div>
+              )}
+
+              {applyGst && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>CGST (2.5%):</span>
+                    <span>₹{(receiptData.cgstPaise / 100).toFixed(2)}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>SGST (2.5%):</span>
+                    <span>₹{(receiptData.sgstPaise / 100).toFixed(2)}</span>
+                  </div>
+                </>
+              )}
+
+              {receiptData.roundOffPaise !== 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>Round Off:</span>
+                  <span>
+                    {receiptData.roundOffPaise > 0 ? '+' : ''}
+                    ₹{(receiptData.roundOffPaise / 100).toFixed(2)}
+                  </span>
+                </div>
+              )}
+
+              <div style={{ borderBottom: '1px solid #000', margin: '3px 0' }} />
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: '900', margin: '3px 0' }}>
+                <span>TOTAL PAYABLE:</span>
+                <span>₹{receiptData.grandTotalRupees.toLocaleString('en-IN')}</span>
               </div>
-            </>
-          )}
-        </div>
 
-        <div style={{ borderBottom: '1px dashed #000', margin: '8px 0' }} />
+              <div style={{ borderBottom: '1px dashed #000', margin: '3px 0' }} />
 
-        {/* RECEIPT FOOTER */}
-        <div style={{ textAlign: 'center', fontSize: '11px', marginTop: '6px', lineHeight: '1.4' }}>
-          <div style={{ fontWeight: 'bold' }}>Thank you for dining with us!</div>
-          <div>Please visit again!</div>
-        </div>
-      </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Payment:</span>
+                <span style={{ fontWeight: 'bold' }}>{receiptData.paymentMethod} (PAID)</span>
+              </div>
+
+              {receiptData.paymentMethod === 'CASH' && receiptData.tenderedRupees > 0 && (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Tendered:</span>
+                    <span>₹{receiptData.tenderedRupees}</span>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                    <span>Change Returned:</span>
+                    <span>₹{receiptData.changeDueRupees}</span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div style={{ borderBottom: '1px dashed #000', margin: '6px 0' }} />
+
+            {/* Footer */}
+            <div style={{ textAlign: 'center', fontSize: '10px', marginTop: '4px', lineHeight: '1.3' }}>
+              <div style={{ fontWeight: 'bold' }}>Thank you for dining with us!</div>
+              <div>Please visit again!</div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
