@@ -730,3 +730,35 @@ export async function dbMarkOrderPaid(
   }
 }
 
+export async function dbUpdateRestaurantSettings(
+  restaurantId: string,
+  settings: any
+): Promise<DbRestaurant | null> {
+  try {
+    const restId = await dbResolveRestaurantId(restaurantId);
+    const existing = await dbGetRestaurantById(restId);
+    const mergedSettings = { ...(existing?.settings || {}), ...settings };
+    const updateBody: any = {
+      settings: mergedSettings,
+      updated_at: new Date().toISOString(),
+    };
+    if (settings.restaurantName) {
+      updateBody.name = settings.restaurantName;
+    }
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/restaurants?id=eq.${encodeURIComponent(restId)}`,
+      {
+        method: 'PATCH',
+        headers: getHeaders(true),
+        body: JSON.stringify(updateBody),
+      }
+    );
+    if (!res.ok) return null;
+    const updated: DbRestaurant[] = await res.json();
+    return updated[0] || null;
+  } catch (e) {
+    console.error('dbUpdateRestaurantSettings error:', e);
+    return null;
+  }
+}
+

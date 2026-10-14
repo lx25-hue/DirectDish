@@ -1036,7 +1036,11 @@ export async function clearLiveTable(
       const targetId = getActiveRestaurantId();
       const isDefault = isDefaultDemoRestaurant(targetId);
       const live = getDemoLiveTables(targetId);
-      const targetTable = live.find((t) => t.id === tableId);
+      const targetTable = live.find(
+        (t) =>
+          t.id === tableId ||
+          (t.tableNumber && tableId && t.tableNumber.toLowerCase() === tableId.toLowerCase())
+      );
       if (targetTable) {
         targetTable.isOccupied = false;
         targetTable.session = null;
@@ -1059,7 +1063,7 @@ export async function clearLiveTable(
 
         broadcastRealtimeEvent({
           type: 'TABLE_BLANKED',
-          tableId,
+          tableId: targetTable.id,
         });
       }
     } catch {}
@@ -1109,15 +1113,18 @@ export async function markStaffOrderPaid(
         }
       }
 
-      // If marked paid, immediately clear the table
-      const effectiveTableId = tableId || targetOrder?.tableId || targetOrder?.table?.id;
-      if (effectiveTableId && isPaid) {
+      // If marked paid, immediately clear the table in live tables
+      if (isPaid) {
         const live = getDemoLiveTables(targetId);
+        const effectiveTableId = tableId || targetOrder?.tableId || targetOrder?.table?.id;
         const targetTable = live.find(
           (t) =>
-            t.id === effectiveTableId ||
-            (targetOrder?.table?.tableNumber && t.tableNumber === targetOrder.table.tableNumber)
+            (effectiveTableId && t.id === effectiveTableId) ||
+            (targetOrder?.table?.tableNumber &&
+              t.tableNumber.toLowerCase() === targetOrder.table.tableNumber.toLowerCase()) ||
+            t.orders.some((o) => o.id === orderId || (targetOrder?.orderNo && o.orderNo === targetOrder.orderNo))
         );
+
         if (targetTable) {
           targetTable.isOccupied = false;
           targetTable.session = null;
@@ -1125,21 +1132,31 @@ export async function markStaffOrderPaid(
           targetTable.estimatedTotal = 0;
           if (!isDefault) {
             localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${targetId}`, JSON.stringify(live));
+            const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+            if (adminRestsRaw) {
+              const list: any[] = JSON.parse(adminRestsRaw);
+              const r = list.find((item) => item.id === targetId || item.slug === targetId);
+              if (r) {
+                localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.slug}`, JSON.stringify(live));
+                localStorage.setItem(`${DEMO_LIVE_TABLES_KEY}_${r.id}`, JSON.stringify(live));
+              }
+            }
           } else {
             localStorage.setItem(DEMO_LIVE_TABLES_KEY, JSON.stringify(live));
           }
+
+          broadcastRealtimeEvent({
+            type: 'TABLE_BLANKED',
+            tableId: targetTable.id,
+          });
         }
       }
 
       broadcastRealtimeEvent({
         type: 'ORDER_PAID',
         orderId,
-        tableId: effectiveTableId,
+        tableId,
         isPaid,
-      });
-      broadcastRealtimeEvent({
-        type: 'TABLE_BLANKED',
-        tableId: effectiveTableId,
       });
       broadcastRealtimeEvent({
         type: 'ORDER_UPDATED',
@@ -1470,8 +1487,20 @@ export function saveDemoItems(items: StaffMenuItem[], restaurantId?: string) {
   }
 }
 
-function isDemoError(err: unknown, token: string) {
-  return token?.startsWith('demo_') || String(err).includes('fetch') || String(err).includes('database') || String(err).includes('Failed to fetch');
+function isDemoError(err: unknown, token?: string) {
+  const str = String(err).toLowerCase();
+  return (
+    !token ||
+    token.startsWith('demo_') ||
+    token.startsWith('token_') ||
+    str.includes('fetch') ||
+    str.includes('database') ||
+    str.includes('404') ||
+    str.includes('500') ||
+    str.includes('not found') ||
+    str.includes('failed to fetch') ||
+    str.includes('request failed')
+  );
 }
 
 // ----------------------------------------------------
@@ -1738,9 +1767,35 @@ export async function toggleMenuItemAvailability(
 const DEMO_SETTINGS_KEY = 'directdish_demo_settings';
 const DEMO_STAFF_MEMBERS_KEY = 'directdish_demo_staff_members';
 
-export function getDemoRestaurantSettings(): RestaurantSettingsData {
+export function getDemoRestaurantSettings(restaurantId?: string): RestaurantSettingsData {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
     try {
+      if (!isDefault) {
+        const scoped = localStorage.getItem(`${DEMO_SETTINGS_KEY}_${targetId}`);
+        if (scoped) return JSON.parse(scoped);
+      }
+
+      const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+      if (adminRestsRaw) {
+        const list: any[] = JSON.parse(adminRestsRaw);
+        const r = list.find((item) => item.id === targetId || item.slug === targetId);
+        if (r) {
+          const loaded: RestaurantSettingsData = {
+            acceptingOrders: r.settings?.acceptingOrders ?? true,
+            autoAccept: r.settings?.autoAccept ?? false,
+            taxPercent: r.settings?.taxPercent ?? 5,
+            showPricesToCustomer: r.settings?.showPricesToCustomer ?? true,
+            logoUrl: r.settings?.logoUrl ?? null,
+            brandColor: r.settings?.brandColor ?? '#EA580C',
+            restaurantName: r.name || r.settings?.restaurantName || 'Restaurant',
+          };
+          return loaded;
+        }
+      }
+
       const s = localStorage.getItem(DEMO_SETTINGS_KEY);
       if (s) return JSON.parse(s);
     } catch {}
@@ -1760,9 +1815,28 @@ export function getDemoRestaurantSettings(): RestaurantSettingsData {
   return initial;
 }
 
-export function saveDemoRestaurantSettings(settings: RestaurantSettingsData) {
+export function saveDemoRestaurantSettings(settings: RestaurantSettingsData, restaurantId?: string) {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_SETTINGS_KEY, JSON.stringify(settings)); } catch {}
+    try {
+      localStorage.setItem(DEMO_SETTINGS_KEY, JSON.stringify(settings));
+      if (!isDefault) {
+        localStorage.setItem(`${DEMO_SETTINGS_KEY}_${targetId}`, JSON.stringify(settings));
+      }
+
+      const adminRestsRaw = localStorage.getItem('directdish_demo_admin_restaurants');
+      if (adminRestsRaw) {
+        const list: any[] = JSON.parse(adminRestsRaw);
+        const r = list.find((item) => item.id === targetId || item.slug === targetId);
+        if (r) {
+          if (settings.restaurantName) r.name = settings.restaurantName;
+          r.settings = { ...(r.settings || {}), ...settings };
+          localStorage.setItem('directdish_demo_admin_restaurants', JSON.stringify(list));
+        }
+      }
+    } catch {}
   }
 }
 
@@ -1802,15 +1876,22 @@ export async function updateRestaurantSettings(
 // ----------------------------------------------------
 // STAFF MEMBERS — Demo Data & API
 // ----------------------------------------------------
-export function getDemoStaffMembers(): StaffMember[] {
+export function getDemoStaffMembers(restaurantId?: string): StaffMember[] {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
     try {
+      if (!isDefault) {
+        const scoped = localStorage.getItem(`${DEMO_STAFF_MEMBERS_KEY}_${targetId}`);
+        if (scoped) return JSON.parse(scoped);
+      }
       const s = localStorage.getItem(DEMO_STAFF_MEMBERS_KEY);
       if (s) return JSON.parse(s);
     } catch {}
   }
   const initial: StaffMember[] = [
-    { id: 'user_owner_01', name: 'Roberto Owner', phone: '0000000000', role: 'OWNER', isActive: true, createdAt: new Date(Date.now() - 60 * 86400000).toISOString() },
+    { id: 'user_owner_01', name: 'Restaurant Owner', phone: '0000000000', role: 'OWNER', isActive: true, createdAt: new Date(Date.now() - 60 * 86400000).toISOString() },
     { id: 'user_manager_01', name: 'Alice Manager', phone: '0000000001', role: 'MANAGER', isActive: true, createdAt: new Date(Date.now() - 40 * 86400000).toISOString() },
     { id: 'user_waiter_01', name: 'Marco Waiter', phone: '0000000002', role: 'WAITER', isActive: true, createdAt: new Date(Date.now() - 20 * 86400000).toISOString() },
     { id: 'user_kitchen_01', name: 'Bob Chef', phone: '0000000003', role: 'KITCHEN', isActive: true, createdAt: new Date(Date.now() - 15 * 86400000).toISOString() },
@@ -1821,9 +1902,17 @@ export function getDemoStaffMembers(): StaffMember[] {
   return initial;
 }
 
-export function saveDemoStaffMembers(members: StaffMember[]) {
+export function saveDemoStaffMembers(members: StaffMember[], restaurantId?: string) {
+  const targetId = restaurantId || getActiveRestaurantId();
+  const isDefault = isDefaultDemoRestaurant(targetId);
+
   if (typeof window !== 'undefined') {
-    try { localStorage.setItem(DEMO_STAFF_MEMBERS_KEY, JSON.stringify(members)); } catch {}
+    try {
+      localStorage.setItem(DEMO_STAFF_MEMBERS_KEY, JSON.stringify(members));
+      if (!isDefault) {
+        localStorage.setItem(`${DEMO_STAFF_MEMBERS_KEY}_${targetId}`, JSON.stringify(members));
+      }
+    } catch {}
   }
 }
 

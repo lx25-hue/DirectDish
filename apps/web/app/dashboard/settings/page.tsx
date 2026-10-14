@@ -127,8 +127,12 @@ export default function DashboardSettingsPage() {
     staleTime: 60_000,
   });
 
-  // Query: Staff Members (Owner only)
-  const isOwner = user?.role === 'OWNER';
+  // Query: Staff Members (Owner full authority)
+  const isOwner =
+    !user?.role ||
+    user?.role?.toUpperCase() === 'OWNER' ||
+    user?.role?.toUpperCase() === 'SUPER_ADMIN';
+
   const {
     data: staffMembers = [],
     isLoading: staffLoading,
@@ -171,7 +175,24 @@ export default function DashboardSettingsPage() {
       try {
         const updated = await updateRestaurantSettings(token, dataToSave);
         queryClient.setQueryData(['staff-restaurant-settings'], updated);
+        queryClient.invalidateQueries({ queryKey: ['billing-settings'] });
+        queryClient.invalidateQueries({ queryKey: ['staff-restaurant-settings'] });
         setStagedSettings(updated);
+
+        // Update local auth session restaurant name if changed
+        if (updated.restaurantName && typeof window !== 'undefined') {
+          try {
+            const raw = localStorage.getItem('directdish_staff_session');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed.user) {
+                parsed.user.restaurantName = updated.restaurantName;
+                localStorage.setItem('directdish_staff_session', JSON.stringify(parsed));
+              }
+            }
+          } catch {}
+        }
+
         toast.success('Restaurant settings saved and published live');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to save settings');

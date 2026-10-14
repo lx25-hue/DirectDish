@@ -30,6 +30,7 @@ import {
   fetchMenuItems,
   fetchRestaurantSettings,
   closeTableSession,
+  clearLiveTable,
   markStaffOrderPaid,
   StaffOrder,
   StaffMenuItem,
@@ -353,7 +354,7 @@ export default function BillingPage() {
     // 2. AFTER printing is done: Decipher (remove) the code from active orders and reset
     if (shouldReset) {
       const orderIdToDecipher = selectedOrderId || settledBillData?.orderId;
-      const tableIdToClose = selectedTableId;
+      const tableIdToClose = selectedTableId || selectedTableName;
       const sessionIdToClose = selectedSessionId;
 
       if (orderIdToDecipher) {
@@ -363,8 +364,12 @@ export default function BillingPage() {
         }
       }
 
-      if (tableIdToClose && sessionIdToClose && token) {
-        closeTableSession(token, tableIdToClose, sessionIdToClose).catch(() => {});
+      if (tableIdToClose && token) {
+        clearLiveTable(token, tableIdToClose).catch(() => {});
+      }
+
+      if (sessionIdToClose && token) {
+        closeTableSession(token, sessionIdToClose, tableIdToClose || undefined).catch(() => {});
       }
 
       setTimeout(() => {
@@ -373,8 +378,9 @@ export default function BillingPage() {
         setIsSuccessModalOpen(false);
         queryClient.invalidateQueries({ queryKey: ['billing-orders'] });
         queryClient.invalidateQueries({ queryKey: ['staff-orders'] });
+        queryClient.invalidateQueries({ queryKey: ['live-tables'] });
         queryClient.invalidateQueries({ queryKey: ['staff-tables'] });
-        toast.success('Receipt printed! Order code deciphered and cleared.');
+        toast.success('Receipt printed! Order code deciphered and table cleared.');
       }, 300);
     }
   };
