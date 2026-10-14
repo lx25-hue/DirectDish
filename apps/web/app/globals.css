@@ -205,3 +205,14 @@
     box-sizing: border-box !important;
   }
 }
+
+/* Suppress all floating toast popups from screen */
+[data-sonner-toaster],
+[data-sonner-toast],
+.toaster,
+[data-sonner-toast] * {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
